@@ -82,7 +82,8 @@
     "fromLedger": "Desde el libro mayor",
     "protected": "Protegido",
     "published": "Publicado",
-    "draft": "Borrador"
+    "draft": "Borrador",
+    "findProjects": "Buscar proyectos"
   },
   "publish": {
     "title": "Publicar",
@@ -237,7 +238,8 @@
     "txIdHintMock": "Déjalo vacío para usar la referencia simulada local, o pega cualquier referencia para el flujo simulado.",
     "txIdLabel": "ID de transacción",
     "txIdRequired": "Introduce el ID de transacción que devolvió tu cartera tras la transferencia.",
-    "verifyTransfer": "Verificar transferencia"
+    "verifyTransfer": "Verificar transferencia",
+    "newCampaign": "Nueva campaña"
   },
   "feed": {
     "forYou": "Para ti",
@@ -598,7 +600,8 @@
   "emptyState": {
     "title": "No hay proyectos registrados",
     "desc": "Registra la fecha de tu primera prueba de concepto en el libro mayor inmutable.",
-    "action": "Publicar idea"
+    "action": "Publicar idea",
+    "freelancerDesc": "Encuentra un proyecto al que unirte y empieza a contribuir."
   },
   "rejectReasons": {
     "insufficientFundsTitle": "Fondos insuficientes",
@@ -1332,5 +1335,9 @@
     "1a2731b4e1": "No tienes tokens del proyecto",
     "7d2d367b1f": "Comprométete con campañas de capital para adquirir tokens del proyecto.",
     "5aeb8989b9": "Gestionar claves"
+  },
+  "roleAccess": {
+    "creatorOnlyTitle": "Solo espacio de Creador",
+    "creatorOnlyDesc": "La creación de campañas forma parte del espacio de Creador. Cambia tu rol de perfil a Creador para continuar."
   }
 }

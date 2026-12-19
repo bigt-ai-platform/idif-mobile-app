@@ -82,7 +82,8 @@
     "fromLedger": "Depuis le registre",
     "protected": "Protégé",
     "published": "Publié",
-    "draft": "Brouillon"
+    "draft": "Brouillon",
+    "findProjects": "Trouver des projets"
   },
   "publish": {
     "title": "Publier",
@@ -237,7 +238,8 @@
     "txIdHintMock": "Laissez vide pour utiliser la référence simulée locale, ou collez une référence pour le flux simulé.",
     "txIdLabel": "Identifiant de transaction",
     "txIdRequired": "Saisissez l’identifiant de transaction renvoyé par votre portefeuille après le virement.",
-    "verifyTransfer": "Vérifier le virement"
+    "verifyTransfer": "Vérifier le virement",
+    "newCampaign": "Nouvelle campagne"
   },
   "feed": {
     "forYou": "Pour vous",
@@ -598,7 +600,8 @@
   "emptyState": {
     "title": "Aucun projet enregistré",
     "desc": "Horodatez votre première preuve de concept sur le registre immuable.",
-    "action": "Publier une idée"
+    "action": "Publier une idée",
+    "freelancerDesc": "Trouvez un projet à rejoindre et commencez à contribuer."
   },
   "rejectReasons": {
     "insufficientFundsTitle": "Fonds insuffisants",
@@ -1332,5 +1335,9 @@
     "a7500c597e": "En attente de l'attestation de signature (1/2)",
     "1f5a1abf2f": "Terminé",
     "64fe846abb": "Vous seul"
+  },
+  "roleAccess": {
+    "creatorOnlyTitle": "Espace Créateur uniquement",
+    "creatorOnlyDesc": "La création de campagne fait partie de l'espace Créateur. Passez votre rôle de profil à Créateur pour continuer."
   }
 }

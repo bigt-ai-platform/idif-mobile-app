@@ -32,6 +32,7 @@ import { DemoModeBanner } from "@/components/features/system";
 import { useT } from "@/hooks/useT";
 import { isBackendLive } from "@/services/backend/config";
 import { AI_ASSIST_ENABLED } from "@/constants/config";
+import { canPublishIdea } from "@/utils/roleAccess";
 
 export default function HomeScreen() {
   const { data, loading, error, refresh } = useDashboard();
@@ -41,9 +42,13 @@ export default function HomeScreen() {
   const personaName = useAuthStore((s) => s.personaName);
   const activeDid = useAuthStore((s) => s.activeDid);
   const role = useAuthStore((s) => s.user?.role) ?? "creator";
-  const [homeMode, setHomeMode] = useState<"Dashboard" | "Discover">(
-    role === "investor" || role === "supporter" ? "Discover" : "Dashboard",
-  );
+  const isCreator = canPublishIdea(role);
+  const defaultHomeMode = role === "investor" || role === "supporter" ? "Discover" : "Dashboard";
+  const [homeModePref, setHomeModePref] = useState<{
+    role: string;
+    mode: "Dashboard" | "Discover";
+  } | null>(null);
+  const homeMode = homeModePref?.role === role ? homeModePref.mode : defaultHomeMode;
   const [feedTab, setFeedTab] = useState<FeedTab>("for-you");
   const [feedPosts, setFeedPosts] = useState<ProjectedPost[]>([]);
   const [feedLoading, setFeedLoading] = useState(false);
@@ -109,12 +114,12 @@ export default function HomeScreen() {
           <Chip
             label={t("home.discover", "Discover")}
             selected={homeMode === "Discover"}
-            onPress={() => setHomeMode("Discover")}
+            onPress={() => setHomeModePref({ role, mode: "Discover" })}
           />
           <Chip
             label={t("home.dashboard", "Dashboard")}
             selected={homeMode === "Dashboard"}
-            onPress={() => setHomeMode("Dashboard")}
+            onPress={() => setHomeModePref({ role, mode: "Dashboard" })}
           />
         </View>
         {homeMode === "Discover" ? (
@@ -136,19 +141,33 @@ export default function HomeScreen() {
             {isEmpty ? (
               <EmptyState
                 title={t("emptyState.title", "Welcome to IDIF")}
-                description={t("emptyState.desc", "Publish your first idea to get started.")}
-                onAction={() => router.push("/(tabs)/publish")}
+                description={
+                  isCreator
+                    ? t("emptyState.desc", "Publish your first idea to get started.")
+                    : t(
+                        "emptyState.freelancerDesc",
+                        "Find a project to join and start contributing.",
+                      )
+                }
+                actionLabel={
+                  isCreator ? undefined : t("home.findProjects", "Find projects")
+                }
+                onAction={
+                  isCreator
+                    ? () => router.push("/(tabs)/publish")
+                    : () => router.push("/find-projects" as never)
+                }
               />
             ) : (
               <>
                 <FeaturedProjectCard project={data?.featuredProject} />
                 {AI_ASSIST_ENABLED ? <MatchesSection /> : null}
                 <ProjectProgress state={ledgerState} compact />
-                {role === "creator" ? <ThreeClicksSection /> : null}
+                {isCreator ? <ThreeClicksSection /> : null}
                 <ActivityList items={data?.activity || []} />
               </>
             )}
-            <PublishCta />
+            {isCreator ? <PublishCta /> : null}
           </>
         )}
       </View>

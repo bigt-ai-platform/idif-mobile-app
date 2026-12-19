@@ -7,6 +7,8 @@ import { KeyFacts } from "./KeyFacts";
 import type { Project } from "@/types";
 import { usePublishStore } from "@/store/publishStore";
 import { ProjectProgress } from "./ProjectProgress";
+import { useAuthStore } from "@/store/authStore";
+import { canPublishIdea } from "@/utils/roleAccess";
 
 export interface ProjectOverviewProps {
   project: Project;
@@ -17,12 +19,15 @@ export function ProjectOverview({
 }: ProjectOverviewProps): React.JSX.Element {
   const router = useRouter();
   const { resumeDraft } = usePublishStore();
+  const role = useAuthStore((s) => s.user?.role);
+  const canPublish = canPublishIdea(role);
 
   const isDraft = project.status === "draft";
   const isPublished = project.status === "published";
 
   function handleMainAction() {
     if (isDraft) {
+      if (!canPublish) return;
       resumeDraft({
         title: project.title,
         description: project.description,
@@ -139,6 +144,7 @@ export function ProjectOverview({
       )}
 
       <View style={{ gap: 12 }}>
+        {(isDraft ? canPublish : true) && (
         <Pressable
           onPress={handleMainAction}
           style={({ pressed }) => ({
@@ -170,6 +176,7 @@ export function ProjectOverview({
           </Text>
           <ArrowRight size={18} color="#432C00" />
         </Pressable>
+        )}
 
         {!isDraft && (
           <Pressable

@@ -4,9 +4,13 @@ import { Pressable, Text, View } from "react-native";
 import { Plus } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { Colors } from "@/constants/theme";
+import { useAuthStore } from "@/store/authStore";
+import { canPublishIdea } from "@/utils/roleAccess";
 
 export function PublishCta() {
   const router = useRouter();
+  const role = useAuthStore((s) => s.user?.role);
+  if (!canPublishIdea(role)) return null;
   return (
     <View style={{ paddingTop: 4 }}>
       <Pressable

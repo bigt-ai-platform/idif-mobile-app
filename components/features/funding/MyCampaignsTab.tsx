@@ -7,6 +7,8 @@ import { CampaignCard } from "@/components/ui/CampaignCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FundsReceivedSheet } from "./FundsReceivedSheet";
 import { useT } from "@/hooks/useT";
+import { useAuthStore } from "@/store/authStore";
+import { canCreateCampaign } from "@/utils/roleAccess";
 
 export interface MyCampaignsTabProps {
   campaigns: ProjectedCampaign[];
@@ -20,6 +22,8 @@ export function MyCampaignsTab({
   const { t } = useT();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const role = useAuthStore((s) => s.user?.role);
+  const canCreate = canCreateCampaign(role);
   const bottomTabBarHeight = 80 + insets.bottom;
   const [selectedForFunds, setSelectedForFunds] =
     useState<ProjectedCampaign | null>(null);
@@ -74,21 +78,23 @@ export function MyCampaignsTab({
       />
 
       {/* Floating 'Start a campaign' Primary Action */}
-      <View
-        className="absolute left-4 right-4"
-        style={{ bottom: bottomTabBarHeight + 16 }}
-      >
-        <TouchableOpacity
-          onPress={() => router.push("/funding/create" as any)}
-          className="bg-amber-500 rounded-xl py-3.5 items-center justify-center min-h-[48px] shadow-lg active:scale-98"
-          accessibilityRole="button"
-          accessibilityLabel="Start a campaign"
+      {canCreate ? (
+        <View
+          className="absolute left-4 right-4"
+          style={{ bottom: bottomTabBarHeight + 16 }}
         >
-          <Text className="text-stone-950 font-bold text-base">
-            + {t("funding.startCampaign", "Start a campaign")}
-          </Text>
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            onPress={() => router.push("/funding/create" as any)}
+            className="bg-amber-500 rounded-xl py-3.5 items-center justify-center min-h-[48px] shadow-lg active:scale-98"
+            accessibilityRole="button"
+            accessibilityLabel="Start a campaign"
+          >
+            <Text className="text-stone-950 font-bold text-base">
+              + {t("funding.startCampaign", "Start a campaign")}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {/* Funds Received Modal */}
       {selectedForFunds && (

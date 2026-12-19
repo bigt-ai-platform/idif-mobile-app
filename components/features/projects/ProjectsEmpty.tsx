@@ -3,6 +3,8 @@ import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { Cloud, SearchX } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
+import { useAuthStore } from '@/store/authStore';
+import { canPublishIdea } from '@/utils/roleAccess';
 
 export interface ProjectsEmptyProps {
   isSearch?: boolean;
@@ -12,6 +14,8 @@ export interface ProjectsEmptyProps {
 
 export function ProjectsEmpty({ isSearch, searchQuery, onClearSearch }: ProjectsEmptyProps): React.JSX.Element {
   const router = useRouter();
+  const role = useAuthStore((s) => s.user?.role);
+  const canCreate = canPublishIdea(role);
 
   if (isSearch) {
     return (
@@ -45,15 +49,23 @@ export function ProjectsEmpty({ isSearch, searchQuery, onClearSearch }: Projects
       </View>
       <View style={{ alignItems: 'center', gap: 8 }}>
         <Text style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 20, color: '#E9E1D8', textAlign: 'center' }}><T k="auto.cac330d7f9">{"No projects yet"}</T></Text>
-        <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 14, color: '#D5C4AE', textAlign: 'center', maxWidth: 260 }}><T k="auto.f5c1ff164c">{"Your cryptographic vault is empty. Publish your first idea to secure it on the ledger."}</T></Text>
+        <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 14, color: '#D5C4AE', textAlign: 'center', maxWidth: 260 }}>
+          {canCreate ? (
+            <T k="auto.f5c1ff164c">{"Your cryptographic vault is empty. Publish your first idea to secure it on the ledger."}</T>
+          ) : (
+            <T k="auto.roleFreelancerEmpty">{"Join a project to collaborate on shared work."}</T>
+          )}
+        </Text>
       </View>
-      <Pressable
-        onPress={() => router.push('/publish')}
-        style={{ paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12, backgroundColor: '#FFBB39', flexDirection: 'row', alignItems: 'center', gap: 8, shadowColor: '#FFBB39', shadowOpacity: 0.2, shadowRadius: 16, elevation: 4 }}
-        accessibilityRole="button"
-      >
-        <Text style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 16, color: '#432C00' }}><T k="auto.abc16563c8">{"Publish an idea"}</T></Text>
-      </Pressable>
+      {canCreate ? (
+        <Pressable
+          onPress={() => router.push('/publish')}
+          style={{ paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12, backgroundColor: '#FFBB39', flexDirection: 'row', alignItems: 'center', gap: 8, shadowColor: '#FFBB39', shadowOpacity: 0.2, shadowRadius: 16, elevation: 4 }}
+          accessibilityRole="button"
+        >
+          <Text style={{ fontFamily: 'PlusJakartaSans_600SemiBold', fontSize: 16, color: '#432C00' }}><T k="auto.abc16563c8">{"Publish an idea"}</T></Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

@@ -82,7 +82,8 @@
     "fromLedger": "Dari ledger",
     "protected": "Dilindungi",
     "published": "Diterbitkan",
-    "draft": "Draf"
+    "draft": "Draf",
+    "findProjects": "Cari proyek"
   },
   "publish": {
     "title": "Terbitkan",
@@ -237,7 +238,8 @@
     "txIdHintMock": "Biarkan kosong untuk memakai referensi mock lokal, atau tempel referensi apa pun untuk alur mock.",
     "txIdLabel": "ID transaksi",
     "txIdRequired": "Masukkan ID transaksi yang dikembalikan dompet Anda setelah transfer.",
-    "verifyTransfer": "Verifikasi transfer"
+    "verifyTransfer": "Verifikasi transfer",
+    "newCampaign": "Kampanye baru"
   },
   "feed": {
     "forYou": "Untuk Anda",
@@ -598,7 +600,8 @@
   "emptyState": {
     "title": "Belum ada proyek terdaftar",
     "desc": "Beri stempel waktu pada bukti konsep pertama Anda di buku besar yang tidak dapat diubah.",
-    "action": "Terbitkan Ide"
+    "action": "Terbitkan Ide",
+    "freelancerDesc": "Temukan proyek untuk bergabung dan mulai berkontribusi."
   },
   "rejectReasons": {
     "insufficientFundsTitle": "Dana Tidak Cukup",
@@ -1332,5 +1335,9 @@
     "29a7325a8b": "Belum ada tugas yang ditambatkan",
     "3080cc4082": "Buat tugas pertama di atas; tugas itu ditandatangani oleh kunci dompet Anda.",
     "0911cce79b": "Tandai selesai"
+  },
+  "roleAccess": {
+    "creatorOnlyTitle": "Hanya ruang kerja Creator",
+    "creatorOnlyDesc": "Membuat kampanye adalah bagian dari ruang kerja Creator. Ubah peran profil Anda menjadi Creator untuk melanjutkan."
   }
 }

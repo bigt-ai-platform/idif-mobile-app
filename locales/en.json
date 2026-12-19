@@ -82,7 +82,8 @@
     "fromLedger": "From ledger",
     "protected": "Protected",
     "published": "Published",
-    "draft": "Draft"
+    "draft": "Draft",
+    "findProjects": "Find projects"
   },
   "publish": {
     "title": "Publish",
@@ -237,7 +238,8 @@
     "txIdHintMock": "Leave empty to use the local mock reference, or paste any reference for the mock flow.",
     "txIdLabel": "Transaction ID",
     "txIdRequired": "Enter the transaction ID returned by your wallet after the transfer.",
-    "verifyTransfer": "Verify transfer"
+    "verifyTransfer": "Verify transfer",
+    "newCampaign": "New campaign"
   },
   "feed": {
     "forYou": "For You",
@@ -598,7 +600,8 @@
   "emptyState": {
     "title": "No projects registered",
     "desc": "Timestamp your first proof of concept on the immutable ledger.",
-    "action": "Publish Idea"
+    "action": "Publish Idea",
+    "freelancerDesc": "Find a project to join and start contributing."
   },
   "rejectReasons": {
     "insufficientFundsTitle": "Insufficient Funds",
@@ -1332,5 +1335,9 @@
     "5aeb8989b9": "Manage Keys",
     "259ce8c1c3": "Request Payment",
     "675b70ccb2": "Public handle shown on your records and shared projects. Your wallet key stays private."
+  },
+  "roleAccess": {
+    "creatorOnlyTitle": "Creator workspace only",
+    "creatorOnlyDesc": "Campaign creation is part of the Creator workspace. Switch your profile role to Creator to continue."
   }
 }

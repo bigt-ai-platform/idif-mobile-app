@@ -82,7 +82,8 @@
     "fromLedger": "来自账本",
     "protected": "已保护",
     "published": "已发布",
-    "draft": "草稿"
+    "draft": "草稿",
+    "findProjects": "查找项目"
   },
   "publish": {
     "title": "发布",
@@ -237,7 +238,8 @@
     "txIdHintMock": "留空以使用本地模拟参考，或粘贴任意参考用于模拟流程。",
     "txIdLabel": "交易 ID",
     "txIdRequired": "请输入转账后钱包返回的交易 ID。",
-    "verifyTransfer": "验证转账"
+    "verifyTransfer": "验证转账",
+    "newCampaign": "新活动"
   },
   "feed": {
     "forYou": "为你推荐",
@@ -598,7 +600,8 @@
   "emptyState": {
     "title": "尚未注册项目",
     "desc": "在不可篡改的账本上为你的第一个概念验证添加时间戳。",
-    "action": "发布创意"
+    "action": "发布创意",
+    "freelancerDesc": "寻找项目加入并开始贡献。"
   },
   "rejectReasons": {
     "insufficientFundsTitle": "余额不足",
@@ -1332,5 +1335,9 @@
     "73150e77e0": "未释放里程碑资金的自动按比例退款。",
     "1bc825ca80": "授权退款",
     "6b7310456e": "IDIF 金库与资本发现"
+  },
+  "roleAccess": {
+    "creatorOnlyTitle": "仅限创作者工作区",
+    "creatorOnlyDesc": "创建活动属于创作者工作区。请将个人资料角色切换为创作者后继续。"
   }
 }

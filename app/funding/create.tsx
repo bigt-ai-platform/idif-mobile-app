@@ -4,7 +4,7 @@ import { View, Text, ScrollView, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { ChevronLeft } from "lucide-react-native";
-import { Screen, ConfirmSheet } from "@/components/ui";
+import { Screen, ConfirmSheet, EmptyState, Header } from "@/components/ui";
 import { useIdifState } from "@/hooks/useIdifState";
 import { useAuthStore } from "@/store/authStore";
 import { campaignService } from "@/services/campaignService";
@@ -24,6 +24,8 @@ import { KycLock } from "@/components/features/identity";
 import { RiskAckSheet } from "@/components/features/legal/RiskAckSheet";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useNow } from "@/hooks/useNow";
+import { useT } from "@/hooks/useT";
+import { canCreateCampaign } from "@/utils/roleAccess";
 
 const STEPS = [
   { id: 1, label: "Basics" },
@@ -37,9 +39,12 @@ type Step = 1 | 2 | 3 | 4;
 export default function CreateCampaignScreen(): React.JSX.Element {
   const router = useRouter();
   const toast = useToast();
+  const { t } = useT();
   const state = useIdifState();
   const activeDid = useAuthStore((s) => s.activeDid);
   const walletLocked = useAuthStore((s) => s.walletLocked);
+  const role = useAuthStore((s) => s.user?.role);
+  const canCreate = canCreateCampaign(role);
   const now = useNow();
 
   const myProjects = useMemo(() => {
@@ -171,6 +176,30 @@ export default function CreateCampaignScreen(): React.JSX.Element {
       setLoading(false);
     }
   };
+
+  if (!canCreate) {
+    return (
+      <Screen
+        padded
+        header={
+          <Header
+            title={t("funding.newCampaign", "New campaign")}
+            onBack={handleBack}
+          />
+        }
+      >
+        <EmptyState
+          title={t("roleAccess.creatorOnlyTitle", "Creator workspace only")}
+          description={t(
+            "roleAccess.creatorOnlyDesc",
+            "Campaign creation is part of the Creator workspace. Switch your profile role to Creator to continue.",
+          )}
+          actionLabel={t("profile.editProfile", "Edit profile")}
+          onAction={() => router.replace("/(tabs)/profile/edit" as never)}
+        />
+      </Screen>
+    );
+  }
 
   return (
     <Screen padded={false} className="flex-1 bg-stone-950">

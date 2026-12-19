@@ -5,6 +5,8 @@ import * as Haptics from "expo-haptics";
 import { Icon } from "./Icon";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useT } from "@/hooks/useT";
+import { useAuthStore } from "@/store/authStore";
+import { canPublishIdea } from "@/utils/roleAccess";
 
 const TAB_ORDER = [
   "index",
@@ -33,6 +35,8 @@ const TAB_LABELS: Record<(typeof TAB_ORDER)[number], [string, string]> = {
 export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
   const { t } = useT();
+  const role = useAuthStore((s) => s.user?.role);
+  const showPublish = canPublishIdea(role);
   const focusedRoute = state.routes[state.index];
   const focusedOptions = focusedRoute
     ? descriptors[focusedRoute.key]?.options
@@ -60,7 +64,10 @@ export function TabBar({ state, descriptors, navigation }: BottomTabBarProps) {
         style={{ height: 80, paddingHorizontal: 4 }}
       >
         {state.routes
-          .filter((route: any) => route.name in ICONS)
+          .filter(
+            (route: any) =>
+              route.name in ICONS && (route.name !== "publish" || showPublish),
+          )
           .map((route: any) => {
             const index = state.routes.findIndex((r: any) => r.key === route.key);
             const { options } = descriptors[route.key];

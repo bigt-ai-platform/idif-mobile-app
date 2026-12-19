@@ -7,6 +7,7 @@ import { useAuthStore } from "@/store/authStore";
 import { CampaignCard } from "@/components/ui/CampaignCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useT } from "@/hooks/useT";
+import { canCreateCampaign } from "@/utils/roleAccess";
 
 export default function ProjectFundingScreen(): React.JSX.Element {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -14,10 +15,12 @@ export default function ProjectFundingScreen(): React.JSX.Element {
   const { t } = useT();
   const state = useIdifState();
   const activeDid = useAuthStore((s) => s.activeDid);
+  const role = useAuthStore((s) => s.user?.role);
 
   const project = state.projects.find((p) => p.id === id);
   const campaign = state.campaigns.find((c) => c.projectId === id);
   const isOwner = project?.ownerDid === activeDid;
+  const canCreate = canCreateCampaign(role);
 
   return (
     <ScrollView
@@ -40,7 +43,7 @@ export default function ProjectFundingScreen(): React.JSX.Element {
             title="No Campaign Yet"
             description="This project does not have an active funding campaign on the ledger."
           />
-          {isOwner && (
+          {isOwner && canCreate && (
             <TouchableOpacity
               onPress={() => router.push("/funding/create" as any)}
               className="mt-5 bg-amber-500 px-6 py-3.5 rounded-xl min-h-[48px] items-center justify-center"

@@ -82,7 +82,8 @@
     "fromLedger": "Aus dem Ledger",
     "protected": "Geschützt",
     "published": "Veröffentlicht",
-    "draft": "Entwurf"
+    "draft": "Entwurf",
+    "findProjects": "Projekte finden"
   },
   "publish": {
     "title": "Veröffentlichen",
@@ -237,7 +238,8 @@
     "txIdHintMock": "Leer lassen, um die lokale Mock-Referenz zu nutzen, oder eine beliebige Referenz für den Mock-Ablauf einfügen.",
     "txIdLabel": "Transaktions-ID",
     "txIdRequired": "Gib die Transaktions-ID ein, die deine Wallet nach der Überweisung zurückgibt.",
-    "verifyTransfer": "Überweisung prüfen"
+    "verifyTransfer": "Überweisung prüfen",
+    "newCampaign": "Neue Kampagne"
   },
   "feed": {
     "forYou": "Für dich",
@@ -598,7 +600,8 @@
   "emptyState": {
     "title": "Keine Projekte registriert",
     "desc": "Verankern Sie Ihren ersten Machbarkeitsnachweis auf dem unveränderlichen Ledger.",
-    "action": "Idee veröffentlichen"
+    "action": "Idee veröffentlichen",
+    "freelancerDesc": "Finde ein Projekt, dem du beitrittst, und lege los."
   },
   "rejectReasons": {
     "insufficientFundsTitle": "Unzureichendes Guthaben",
@@ -1332,5 +1335,9 @@
     "29a7325a8b": "Noch keine Aufgaben verankert",
     "3080cc4082": "Erstelle oben die erste Aufgabe; sie wird mit deinem Wallet-Schlüssel signiert.",
     "0911cce79b": "Als erledigt markieren"
+  },
+  "roleAccess": {
+    "creatorOnlyTitle": "Nur Creator-Arbeitsbereich",
+    "creatorOnlyDesc": "Das Erstellen von Kampagnen gehört zum Creator-Arbeitsbereich. Wechsle deine Profilrolle zu Creator, um fortzufahren."
   }
 }

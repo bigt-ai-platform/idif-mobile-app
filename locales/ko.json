@@ -82,7 +82,8 @@
     "fromLedger": "원장에서",
     "protected": "보호됨",
     "published": "게시됨",
-    "draft": "초안"
+    "draft": "초안",
+    "findProjects": "프로젝트 찾기"
   },
   "publish": {
     "title": "게시",
@@ -237,7 +238,8 @@
     "txIdHintMock": "비워 두면 로컬 모의 참조를 사용합니다. 모의 흐름에서는 아무 참조나 붙여넣을 수 있습니다.",
     "txIdLabel": "거래 ID",
     "txIdRequired": "송금 후 지갑에서 반환된 거래 ID를 입력하세요.",
-    "verifyTransfer": "송금 확인"
+    "verifyTransfer": "송금 확인",
+    "newCampaign": "새 캠페인"
   },
   "feed": {
     "forYou": "추천",
@@ -598,7 +600,8 @@
   "emptyState": {
     "title": "등록된 프로젝트가 없습니다",
     "desc": "첫 번째 개념 증명을 불변 원장에 타임스탬프로 기록하세요.",
-    "action": "아이디어 게시"
+    "action": "아이디어 게시",
+    "freelancerDesc": "참여할 프로젝트를 찾고 기여를 시작하세요."
   },
   "rejectReasons": {
     "insufficientFundsTitle": "잔액 부족",
@@ -1332,5 +1335,9 @@
     "1a2731b4e1": "보유한 프로젝트 토큰 없음",
     "7d2d367b1f": "지분 캠페인에 서약하여 프로젝트 토큰을 획득하세요.",
     "5aeb8989b9": "키 관리"
+  },
+  "roleAccess": {
+    "creatorOnlyTitle": "크리에이터 작업 공간 전용",
+    "creatorOnlyDesc": "캠페인 생성은 크리에이터 작업 공간의 기능입니다. 계속하려면 프로필 역할을 크리에이터로 전환하세요."
   }
 }

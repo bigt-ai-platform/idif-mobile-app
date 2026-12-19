@@ -82,7 +82,8 @@
     "fromLedger": "Do livro-razão",
     "protected": "Protegido",
     "published": "Publicado",
-    "draft": "Rascunho"
+    "draft": "Rascunho",
+    "findProjects": "Encontrar projetos"
   },
   "publish": {
     "title": "Publicar",
@@ -237,7 +238,8 @@
     "txIdHintMock": "Deixe vazio para usar a referência simulada local ou cole qualquer referência para o fluxo simulado.",
     "txIdLabel": "ID da transação",
     "txIdRequired": "Informe o ID da transação retornado pela sua carteira após a transferência.",
-    "verifyTransfer": "Verificar transferência"
+    "verifyTransfer": "Verificar transferência",
+    "newCampaign": "Nova campanha"
   },
   "feed": {
     "forYou": "Para você",
@@ -598,7 +600,8 @@
   "emptyState": {
     "title": "Nenhum projeto registrado",
     "desc": "Carimbe a data e a hora da sua primeira prova de conceito no livro-razão imutável.",
-    "action": "Publicar ideia"
+    "action": "Publicar ideia",
+    "freelancerDesc": "Encontre um projeto para participar e comece a contribuir."
   },
   "rejectReasons": {
     "insufficientFundsTitle": "Saldo insuficiente",
@@ -1332,5 +1335,9 @@
     "aa0b4e215b": "Horas registradas e liquidações pendentes",
     "e55198aca4": "Equipe",
     "5cbded57cd": "Das funções no livro-razão"
+  },
+  "roleAccess": {
+    "creatorOnlyTitle": "Apenas espaço de Criador",
+    "creatorOnlyDesc": "A criação de campanhas faz parte do espaço de Criador. Mude a função do seu perfil para Criador para continuar."
   }
 }

@@ -82,7 +82,8 @@
     "fromLedger": "台帳から",
     "protected": "保護済み",
     "published": "公開済み",
-    "draft": "下書き"
+    "draft": "下書き",
+    "findProjects": "プロジェクトを探す"
   },
   "publish": {
     "title": "公開",
@@ -237,7 +238,8 @@
     "txIdHintMock": "空欄の場合はローカルのモック参照を使用します。モックフローでは任意の参照を貼り付けられます。",
     "txIdLabel": "トランザクション ID",
     "txIdRequired": "送金後にウォレットから返されたトランザクション ID を入力してください。",
-    "verifyTransfer": "送金を確認"
+    "verifyTransfer": "送金を確認",
+    "newCampaign": "新しいキャンペーン"
   },
   "feed": {
     "forYou": "おすすめ",
@@ -598,7 +600,8 @@
   "emptyState": {
     "title": "登録されたプロジェクトはありません",
     "desc": "最初の概念実証を改ざん不可能な台帳にタイムスタンプしましょう。",
-    "action": "アイデアを公開"
+    "action": "アイデアを公開",
+    "freelancerDesc": "参加するプロジェクトを見つけて貢献を始めましょう。"
   },
   "rejectReasons": {
     "insufficientFundsTitle": "残高不足",
@@ -1332,5 +1335,9 @@
     "aa0b4e215b": "記録済みの稼働時間と未精算の決済",
     "e55198aca4": "名簿",
     "5cbded57cd": "台帳の役割に基づく"
+  },
+  "roleAccess": {
+    "creatorOnlyTitle": "クリエイター ワークスペース専用",
+    "creatorOnlyDesc": "キャンペーンの作成はクリエイター ワークスペースの機能です。続行するにはプロフィールの役割をクリエイターに切り替えてください。"
   }
 }

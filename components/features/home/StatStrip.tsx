@@ -5,6 +5,8 @@ import { DashboardSummary } from '@/types/dashboard';
 import { useRouter } from 'expo-router';
 import { Colors } from '@/constants/theme';
 import { useT } from '@/hooks/useT';
+import { useAuthStore } from '@/store/authStore';
+import { canPublishIdea } from '@/utils/roleAccess';
 
 const items = [
   { key: 'publishedProjects', labelKey: 'home.projects', Icon: FolderKanban, route: '/(tabs)/projects' },
@@ -18,11 +20,14 @@ const items = [
 export function StatStrip({ summary }: { summary?: DashboardSummary }): React.JSX.Element | null {
   const router = useRouter();
   const { t } = useT();
+  const role = useAuthStore((s) => s.user?.role);
   if (!summary) return null;
 
   return (
     <View className="flex-row flex-wrap" style={{ gap: 10 }}>
-      {items.map(({ key, labelKey, Icon, route }) => {
+      {items
+        .filter((item) => item.key !== 'ideas' || canPublishIdea(role))
+        .map(({ key, labelKey, Icon, route }) => {
         const label = t(labelKey, labelKey.split('.').pop());
         return (
         <Pressable
