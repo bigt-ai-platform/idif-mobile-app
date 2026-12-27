@@ -339,7 +339,9 @@ if [ "$UPLOAD" = "1" ] || [ "$DRY_RUN" = "1" ]; then
   LIVE_JSON=".live-$APP_ENV-release.json"
   LIVE_APK=".live-$APP_ENV-release.apk"
   if [ "$LATEST" = "1" ] && [ "$BUILD_TYPE" = "release" ] \
-     && mc_cp "up/$S3_BUCKET/$S3_PREFIX/$FAMILY-latest.json" "/out/$LIVE_JSON" >/dev/null 2>&1; then
+     && { mc_cp "up/$S3_BUCKET/$S3_PREFIX/$FAMILY-latest.json" "/out/$LIVE_JSON" >/dev/null 2>&1 \
+          || curl -fsSL --retry 2 --retry-delay 1 -o "$OUT_DIR/$LIVE_JSON" \
+               "${PUBLIC_BASE_URL%/}/$S3_BUCKET/$S3_PREFIX/$FAMILY-latest.json" >/dev/null 2>&1; }; then
     LIVE_CODE="$(node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));console.log(Number(j.versionCode)||0)' "$OUT_DIR/$LIVE_JSON" 2>/dev/null || echo 0)"
     LIVE_URL="$(node -e 'const fs=require("fs");const j=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));console.log(typeof j.url==="string"?j.url:"")' "$OUT_DIR/$LIVE_JSON" 2>/dev/null || true)"
     if [ "${LIVE_CODE:-0}" -ge "$APP_VERSION_CODE" ]; then
@@ -373,8 +375,12 @@ if [ "$UPLOAD" = "1" ] || [ "$DRY_RUN" = "1" ]; then
 
   # Re-download the object the manifest points at and verify bytes + key + id.
   VERIFY=".verify-$APP_ENV-$BUILD_TYPE.apk"
-  mc_cp "up/$S3_BUCKET/$S3_PREFIX/$NAME" "/out/$VERIFY" \
-    || { echo "could not re-download $NAME to verify it" >&2; exit 1; }
+  if ! mc_cp "up/$S3_BUCKET/$S3_PREFIX/$NAME" "/out/$VERIFY"; then
+    echo "verify: S3 read credentials were rejected — retrying via public URL" >&2
+    curl -fsSL --retry 3 --retry-delay 2 -o "$OUT_DIR/$VERIFY" \
+      "${PUBLIC_BASE_URL%/}/$S3_BUCKET/$S3_PREFIX/$NAME" \
+      || { echo "could not re-download $NAME to verify it" >&2; exit 1; }
+  fi
   GOT_SHA="$(sha256sum "$OUT_DIR/$VERIFY" | cut -d' ' -f1)"
   [ "$GOT_SHA" = "$SHA" ] || { echo "uploaded sha256 $GOT_SHA != built $SHA" >&2; exit 1; }
   if [ "$BUILD_TYPE" != "debug" ]; then
