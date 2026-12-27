@@ -7,14 +7,16 @@
  */
 import { Platform } from 'react-native';
 import * as Application from 'expo-application';
-import * as FileSystem from 'expo-file-system/legacy';
+import { File, FileMode, Paths } from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { UPDATER_ENABLED } from '@/constants/config';
 import {
   APP_PACKAGE,
   isUpdateAvailable,
+  manifestBases,
   manifestUrl,
   parseManifest,
+  retargetManifestUrl,
   type OtaManifest,
 } from '@/lib/ota';
 
@@ -48,54 +50,381 @@ export function getCurrentVersion(): CurrentVersion {
   };
 }
 
+const MANIFEST_REQUEST_TIMEOUT_MS = 10_000;
+const MANIFEST_RETRY_DELAY_MS = 600;
+
+/**
+ * A 61 MB APK over a slow mobile link can legitimately take a long time.
+ * True stalls are caught by native socket timeouts and retried with Range;
+ * this is only an upper bound for the whole install download.
+ */
+export const UPDATE_DOWNLOAD_TIMEOUT_MS = 45 * 60_000;
+export const UPDATE_DOWNLOAD_MAX_ATTEMPTS = 6;
+
+const RETRY_DELAY_MS = 800;
+const MAX_RETRY_DELAY_MS = 4_000;
+const APPEND_CHUNK_BYTES = 1024 * 1024;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Turn fetch/native errors into a readable line. Expo fetch wraps platform
+ * errors as `fetch failed: <reason>`; an empty reason must not leak to users
+ * as a bare "fetch failed".
+ */
+export function describeUpdateError(error: unknown): string {
+  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  const message = raw.trim();
+  const stripped = message.replace(/^fetch failed:\s*/i, '').trim();
+  if (stripped && stripped.toLowerCase() !== 'fetch failed') return stripped;
+
+  if (error instanceof Error) {
+    const cause = (error as Error & { cause?: unknown }).cause;
+    if (cause instanceof Error && cause.message.trim()) return cause.message.trim();
+    if (typeof cause === 'string' && cause.trim()) return cause.trim();
+  }
+  return 'Network request failed. Check your connection and try again.';
+}
+
+async function fetchManifestFrom(url: string): Promise<OtaManifest> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('Update check timed out.'));
+    }, MANIFEST_REQUEST_TIMEOUT_MS);
+  });
+
+  try {
+    const res = await Promise.race([
+      fetch(url, {
+        headers: { accept: 'application/json', 'cache-control': 'no-cache' },
+        signal: controller.signal,
+      }),
+      deadline,
+    ]);
+    if (!res.ok) throw new Error(`Manifest HTTP ${res.status}`);
+    const data = await Promise.race([res.json(), deadline]);
+    const manifest = parseManifest(data);
+    if (!manifest) throw new Error('Invalid update manifest.');
+    return manifest;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 /** Fetch the channel manifest and decide whether a newer APK exists. */
 export async function checkForUpdate(channel?: string): Promise<UpdateCheck> {
   const current = getCurrentVersion();
   if (Platform.OS !== 'android') {
     return { status: 'unavailable', current, reason: 'Updates are only available in the Android APK build.' };
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10_000);
+
+  let lastError: unknown = null;
+  const bases = manifestBases();
+  for (let baseIndex = 0; baseIndex < bases.length; baseIndex++) {
+    const base = bases[baseIndex];
+    // Retry the configured host once for a transient mobile blip, then try
+    // the regional mirror before giving up.
+    const attempts = baseIndex === 0 ? 2 : 1;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      try {
+        const manifest = await fetchManifestFrom(`${manifestUrl(channel, base)}?t=${Date.now()}`);
+        const targeted = retargetManifestUrl(manifest, base);
+        return isUpdateAvailable(targeted, current.versionCode, APP_PACKAGE)
+          ? { status: 'available', current, manifest: targeted }
+          : { status: 'up-to-date', current, manifest: targeted };
+      } catch (error) {
+        lastError = error;
+        if (attempt + 1 < attempts) await sleep(MANIFEST_RETRY_DELAY_MS);
+      }
+    }
+  }
+
+  return { status: 'unavailable', current, reason: describeUpdateError(lastError) };
+}
+
+export type UpdateProgress = (fraction: number) => void;
+
+function safeDelete(file: File): void {
   try {
-    const res = await fetch(`${manifestUrl(channel)}?t=${Date.now()}`, {
-      headers: { accept: 'application/json' },
+    if (file.exists) file.delete();
+  } catch {
+    // Cleanup is best-effort; the next attempt overwrites the file anyway.
+  }
+}
+
+function safeSize(file: File): number {
+  try {
+    return file.exists ? file.size : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function checksumMatches(file: File, manifest: OtaManifest): boolean {
+  if (!manifest.md5) return true;
+  try {
+    const actual = file.md5;
+    return !!actual && actual.toLowerCase() === manifest.md5.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+function updateFiles(versionCode: number): { final: File; partial: File; chunk: File } {
+  const stem = `idif-update-${versionCode}`;
+  return {
+    final: new File(Paths.cache, `${stem}.apk`),
+    partial: new File(Paths.cache, `${stem}.apk.part`),
+    chunk: new File(Paths.cache, `${stem}.apk.chunk`),
+  };
+}
+
+function downloadUrls(manifest: OtaManifest): string[] {
+  const urls: string[] = [];
+  for (const candidate of [
+    manifest.url,
+    ...manifestBases().map((base) => retargetManifestUrl(manifest, base).url),
+  ]) {
+    if (!urls.includes(candidate)) urls.push(candidate);
+  }
+  return urls;
+}
+
+/** Append a downloaded chunk without pulling the whole 61 MB APK into JS. */
+function appendChunk(target: File, source: File): void {
+  const sourceSize = safeSize(source);
+  if (sourceSize <= 0) return;
+  if (!target.exists) target.create({ intermediates: true });
+
+  const input = source.open(FileMode.ReadOnly);
+  const output = target.open(FileMode.Append);
+  try {
+    let remaining = sourceSize;
+    while (remaining > 0) {
+      const bytes = input.readBytes(Math.min(APPEND_CHUNK_BYTES, remaining));
+      if (!bytes.length) break;
+      output.writeBytes(bytes);
+      remaining -= bytes.length;
+    }
+  } finally {
+    input.close();
+    output.close();
+  }
+}
+
+async function downloadRange(
+  url: string,
+  chunk: File,
+  offset: number,
+  deadline: number,
+  onBytes: (bytesWritten: number, totalBytes: number) => void,
+): Promise<number> {
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    throw new Error('Update download timed out. Check your connection and try again.');
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), remaining);
+  try {
+    const file = await File.downloadFileAsync(url, chunk, {
+      // The release bucket is public-read; a cache-buster keeps CDNs honest.
+      headers: {
+        'cache-control': 'no-cache',
+        ...(offset > 0 ? { Range: `bytes=${offset}-` } : {}),
+      },
+      idempotent: true,
       signal: controller.signal,
+      onProgress: ({ bytesWritten, totalBytes }) => onBytes(bytesWritten, totalBytes),
     });
-    if (!res.ok) {
-      return { status: 'unavailable', current, reason: `Manifest HTTP ${res.status}` };
-    }
-    const manifest = parseManifest(await res.json());
-    if (!manifest) {
-      return { status: 'unavailable', current, reason: 'Invalid update manifest.' };
-    }
-    return isUpdateAvailable(manifest, current.versionCode, APP_PACKAGE)
-      ? { status: 'available', current, manifest }
-      : { status: 'up-to-date', current, manifest };
-  } catch (error) {
-    return {
-      status: 'unavailable',
-      current,
-      reason: error instanceof Error ? error.message : 'Could not reach the update server.',
-    };
+    return safeSize(file);
   } finally {
     clearTimeout(timer);
   }
 }
 
-function updateFilePath(versionCode: number): string {
-  const dir = FileSystem.cacheDirectory ?? FileSystem.documentDirectory;
-  if (!dir) throw new Error('No writable directory for the update download.');
-  return `${dir}idif-update-${versionCode}.apk`;
+async function moveToFinal(source: File, final: File, onProgress?: UpdateProgress): Promise<File> {
+  safeDelete(final);
+  await source.move(final, { overwrite: true });
+  onProgress?.(1);
+  return final;
 }
 
-/**
- * A stalled CDN must not leave the UI on “Installing…” forever. A 61 MB APK
- * over a slow link can legitimately take a few minutes; anything beyond this
- * is treated as a failure and the user can retry.
- */
-export const UPDATE_DOWNLOAD_TIMEOUT_MS = 5 * 60_000;
+async function downloadWholeFile(
+  manifest: OtaManifest,
+  final: File,
+  chunk: File,
+  deadline: number,
+  onProgress?: UpdateProgress,
+): Promise<File> {
+  let lastError: unknown = null;
+  const urls = downloadUrls(manifest);
+  for (let attempt = 1; attempt <= UPDATE_DOWNLOAD_MAX_ATTEMPTS; attempt++) {
+    if (Date.now() >= deadline) {
+      throw new Error('Update download timed out. Check your connection and try again.');
+    }
+    safeDelete(chunk);
+    let expected = manifest.size && manifest.size > 0 ? manifest.size : 0;
+    try {
+      const chunkSize = await downloadRange(
+        urls[(attempt - 1) % urls.length],
+        chunk,
+        0,
+        deadline,
+        (bytesWritten, totalBytes) => {
+          if (totalBytes > 0) expected = totalBytes;
+          if (expected > 0) onProgress?.(Math.min(1, bytesWritten / expected));
+        },
+      );
+      const size = chunkSize > 0 ? chunkSize : safeSize(chunk);
+      if (size <= 0) throw new Error('The update server returned an empty response.');
+      if (!checksumMatches(chunk, manifest)) {
+        throw new Error('Downloaded update failed its checksum.');
+      }
+      return await moveToFinal(chunk, final, onProgress);
+    } catch (error) {
+      lastError = error;
+      if (attempt < UPDATE_DOWNLOAD_MAX_ATTEMPTS) {
+        await sleep(Math.min(RETRY_DELAY_MS * attempt, MAX_RETRY_DELAY_MS));
+      }
+    } finally {
+      safeDelete(chunk);
+    }
+  }
+  throw new Error(`Could not download the update: ${describeUpdateError(lastError)}`);
+}
 
-export type UpdateProgress = (fraction: number) => void;
+async function downloadResumableApk(
+  manifest: OtaManifest,
+  final: File,
+  partial: File,
+  chunk: File,
+  expectedSize: number,
+  deadline: number,
+  onProgress?: UpdateProgress,
+): Promise<File> {
+  // A previously finished APK can be reinstalled without downloading again.
+  if (safeSize(final) === expectedSize && checksumMatches(final, manifest)) {
+    onProgress?.(1);
+    return final;
+  }
+  safeDelete(final);
+
+  let offset = safeSize(partial);
+  if (offset > expectedSize) {
+    safeDelete(partial);
+    offset = 0;
+  } else if (offset === expectedSize && !checksumMatches(partial, manifest)) {
+    safeDelete(partial);
+    offset = 0;
+  }
+  if (offset > 0) onProgress?.(Math.min(1, offset / expectedSize));
+
+  let lastError: unknown = null;
+  const urls = downloadUrls(manifest);
+  // One checksum-triggered full retry covers a server that ignored Range or
+  // served a stale partial object.
+  for (let restart = 0; restart < 2; restart++) {
+    let attempts = 0;
+    while (offset < expectedSize && attempts < UPDATE_DOWNLOAD_MAX_ATTEMPTS) {
+      attempts += 1;
+      if (Date.now() >= deadline) {
+        throw new Error('Update download timed out. Check your connection and try again.');
+      }
+      safeDelete(chunk);
+      let highestBytes = 0;
+      try {
+        const chunkSize = await downloadRange(
+          urls[(attempts - 1) % urls.length],
+          chunk,
+          offset,
+          deadline,
+          (bytesWritten) => {
+            if (bytesWritten > highestBytes) highestBytes = bytesWritten;
+            onProgress?.(
+              Math.min(1, (offset + Math.min(highestBytes, expectedSize - offset)) / expectedSize),
+            );
+          },
+        );
+        const received = chunkSize > 0 ? chunkSize : highestBytes;
+        if (received <= 0) {
+          lastError = new Error('The update server returned an empty response.');
+          continue;
+        }
+        if (offset > 0 && received === expectedSize) {
+          // The server ignored Range and sent the whole APK from byte 0.
+          safeDelete(partial);
+          appendChunk(partial, chunk);
+          offset = expectedSize;
+        } else if (received <= expectedSize - offset) {
+          appendChunk(partial, chunk);
+          offset += received;
+          if (offset < expectedSize) {
+            lastError = new Error('The connection closed before the update finished downloading.');
+          }
+        } else {
+          lastError = new Error('The update server returned an unexpected download size.');
+        }
+        onProgress?.(Math.min(1, offset / expectedSize));
+      } catch (error) {
+        lastError = error;
+        const salvaged = safeSize(chunk);
+        if (salvaged > 0) {
+          if (offset > 0 && salvaged === expectedSize) {
+            safeDelete(partial);
+            appendChunk(partial, chunk);
+            offset = expectedSize;
+          } else if (salvaged <= expectedSize - offset) {
+            appendChunk(partial, chunk);
+            offset += salvaged;
+          }
+        }
+        onProgress?.(Math.min(1, offset / expectedSize));
+        if (Date.now() >= deadline) break;
+      } finally {
+        safeDelete(chunk);
+      }
+      if (offset < expectedSize) {
+        if (Date.now() >= deadline) break;
+        await sleep(Math.min(RETRY_DELAY_MS * attempts, MAX_RETRY_DELAY_MS));
+      }
+    }
+
+    if (offset >= expectedSize) {
+      if (checksumMatches(partial, manifest)) {
+        return await moveToFinal(partial, final, onProgress);
+      }
+      lastError = new Error('Downloaded update failed its checksum.');
+      if (restart === 0) {
+        safeDelete(partial);
+        offset = 0;
+        continue;
+      }
+      throw lastError;
+    }
+    if (Date.now() >= deadline) {
+      throw new Error('Update download timed out. Check your connection and try again.');
+    }
+    break;
+  }
+
+  throw new Error(`Could not download the update: ${describeUpdateError(lastError)}`);
+}
+
+async function downloadApk(manifest: OtaManifest, onProgress?: UpdateProgress): Promise<File> {
+  const { final, partial, chunk } = updateFiles(manifest.versionCode);
+  const expectedSize = manifest.size && manifest.size > 0 ? manifest.size : 0;
+  const deadline = Date.now() + UPDATE_DOWNLOAD_TIMEOUT_MS;
+
+  if (expectedSize === 0) {
+    return downloadWholeFile(manifest, final, chunk, deadline, onProgress);
+  }
+  return downloadResumableApk(manifest, final, partial, chunk, expectedSize, deadline, onProgress);
+}
 
 /**
  * Download and install one update. The APK's own signature is verified by
@@ -111,62 +440,13 @@ export async function downloadAndInstall(
   if (!UPDATER_ENABLED) {
     throw new Error('This build is distributed through Google Play and cannot install APKs.');
   }
-  const fileUri = updateFilePath(manifest.versionCode);
-  await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => undefined);
 
-  const download = FileSystem.createDownloadResumable(
-    manifest.url,
-    fileUri,
-    {
-      // The release bucket is public-read; a cache-buster keeps CDNs honest.
-      headers: { 'cache-control': 'no-cache' },
-    },
-    (progress) => {
-      if (progress.totalBytesExpectedToWrite > 0) {
-        onProgress?.(
-          Math.min(1, progress.totalBytesWritten / progress.totalBytesExpectedToWrite),
-        );
-      }
-    },
-  );
-
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    void download.cancelAsync().catch(() => undefined);
-  }, UPDATE_DOWNLOAD_TIMEOUT_MS);
-
-  let result: Awaited<ReturnType<typeof download.downloadAsync>>;
-  try {
-    result = await download.downloadAsync();
-  } finally {
-    clearTimeout(timer);
+  const file = await downloadApk(manifest, onProgress);
+  const contentUri = file.contentUri;
+  if (!contentUri) {
+    throw new Error('Could not prepare the downloaded update for installation.');
   }
 
-  if (timedOut) {
-    await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => undefined);
-    throw new Error('Update download timed out. Try again on a stable connection.');
-  }
-  if (!result) {
-    await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => undefined);
-    throw new Error('Update download was cancelled.');
-  }
-  if (result.status !== 200) {
-    await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => undefined);
-    throw new Error(`Download failed (HTTP ${result.status}).`);
-  }
-
-  if (manifest.md5) {
-    const info = await FileSystem.getInfoAsync(fileUri, { md5: true });
-    const actual = (info as { md5?: string }).md5?.toLowerCase();
-    if (!info.exists || actual !== manifest.md5.toLowerCase()) {
-      await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(() => undefined);
-      throw new Error('Downloaded update failed its checksum.');
-    }
-  }
-
-  onProgress?.(1);
-  const contentUri = await FileSystem.getContentUriAsync(fileUri);
   try {
     await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
       data: contentUri,

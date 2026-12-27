@@ -24,6 +24,15 @@ export const OTA_BASE =
   process.env.EXPO_PUBLIC_OTA_BASE?.replace(/\/+$/, '') ||
   'https://s3.bigt.ai/apps/idif/apk';
 
+/**
+ * Same public object prefix served from the regional S3 hostnames. A mobile
+ * carrier or local DNS resolver can fail one hostname while the other works.
+ */
+export const OTA_MIRROR_BASES = [
+  'https://s3.bigt.ai/apps/idif/apk',
+  'https://s3-eu.bigt.ai/apps/idif/apk',
+];
+
 export const OTA_CHANNEL = (process.env.EXPO_PUBLIC_APP_ENV || 'production').toLowerCase();
 
 export const APP_PACKAGE = 'com.idif.app';
@@ -35,6 +44,32 @@ export function manifestName(channel: string = OTA_CHANNEL): string {
 
 export function manifestUrl(channel: string = OTA_CHANNEL, base: string = OTA_BASE): string {
   return `${base.replace(/\/+$/, '')}/${manifestName(channel)}`;
+}
+
+/** Configured OTA prefix first, then deduplicated mirror prefixes. */
+export function manifestBases(primary: string = OTA_BASE): string[] {
+  const seen = new Set<string>();
+  return [primary, ...OTA_MIRROR_BASES]
+    .map((base) => base.replace(/\/+$/, ''))
+    .filter((base) => {
+      if (!base || seen.has(base)) return false;
+      seen.add(base);
+      return true;
+    });
+}
+
+/**
+ * Point an APK URL at the mirror prefix that served its manifest. Preserves
+ * the object filename and leaves the manifest untouched if it cannot be
+ * retargeted.
+ */
+export function retargetManifestUrl(manifest: OtaManifest, base: string): OtaManifest {
+  const normalizedBase = base.replace(/\/+$/, '');
+  const fileName = manifest.url.split('/').pop()?.split('?')[0];
+  if (!fileName) return manifest;
+  const currentBase = manifest.url.slice(0, manifest.url.lastIndexOf('/')).replace(/\/+$/, '');
+  if (currentBase === normalizedBase) return manifest;
+  return { ...manifest, url: `${normalizedBase}/${fileName}` };
 }
 
 /** Parse and validate an untrusted manifest. Returns null on any bad shape. */

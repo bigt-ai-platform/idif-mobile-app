@@ -1,9 +1,11 @@
 import {
   APP_PACKAGE,
   isUpdateAvailable,
+  manifestBases,
   manifestName,
   manifestUrl,
   parseManifest,
+  retargetManifestUrl,
 } from '@/lib/ota';
 
 const base = {
@@ -21,6 +23,25 @@ describe('OTA manifest', () => {
     expect(manifestUrl('preview', 'https://s3.bigt.ai/apps/idif/apk/')).toBe(
       'https://s3.bigt.ai/apps/idif/apk/idif-preview-release-latest.json',
     );
+  });
+
+  it('tries the configured host first and then deduplicated mirrors', () => {
+    const bases = manifestBases('https://s3.bigt.ai/apps/idif/apk/');
+    expect(bases[0]).toBe('https://s3.bigt.ai/apps/idif/apk');
+    expect(new Set(bases).size).toBe(bases.length);
+    expect(bases).toContain('https://s3-eu.bigt.ai/apps/idif/apk');
+  });
+
+  it('retargets an APK URL onto the mirror that served the manifest', () => {
+    const manifest = parseManifest(base)!;
+    expect(
+      retargetManifestUrl(manifest, 'https://s3-eu.bigt.ai/apps/idif/apk').url,
+    ).toBe(
+      'https://s3-eu.bigt.ai/apps/idif/apk/idif-production-release-1.2.0.apk',
+    );
+    expect(
+      retargetManifestUrl(manifest, 'https://s3.bigt.ai/apps/idif/apk').url,
+    ).toBe(manifest.url);
   });
 
   it('parses a valid manifest and normalises hashes', () => {
