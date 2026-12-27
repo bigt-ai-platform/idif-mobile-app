@@ -807,7 +807,9 @@
     "idifMember": "Miembro de IDIF",
     "editProfile": "Editar perfil",
     "editProfileHint": "Nombre, rol, habilidades",
-    "viewWallet": "Ver"
+    "viewWallet": "Ver",
+    "yourDid": "Tu DID",
+    "yourDidHint": "Compártelo con el propietario del proyecto para que pueda invitarte."
   },
   "demo": {
     "banner": "Versión de demostración. No se registra nada en una cadena real."

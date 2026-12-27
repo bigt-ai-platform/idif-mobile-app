@@ -807,7 +807,9 @@
     "idifMember": "عضو IDIF",
     "editProfile": "تعديل الملف الشخصي",
     "editProfileHint": "الاسم والدور والمهارات",
-    "viewWallet": "عرض"
+    "viewWallet": "عرض",
+    "yourDid": "معرّف DID الخاص بك",
+    "yourDidHint": "شارك هذا مع مالك المشروع ليتمكن من دعوتك."
   },
   "demo": {
     "banner": "إصدار تجريبي. لا يُسجَّل أي شيء على سلسلة حقيقية."

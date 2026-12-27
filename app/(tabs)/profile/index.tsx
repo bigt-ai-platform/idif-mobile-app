@@ -7,6 +7,7 @@ import { useRouter } from "expo-router";
 import { ShieldCheck, ChevronRight } from "lucide-react-native";
 import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
+import { CopyRow } from "@/components/ui/CopyRow";
 import { useAuthStore } from "@/store/authStore";
 import { authService } from "@/services/authService";
 import { useIdifState } from "@/hooks/useIdifState";
@@ -161,6 +162,21 @@ export default function ProfileScreen() {
               </Text>
             </View>
           </View>
+        </View>
+
+        {/* Shareable wallet DID for project invitations */}
+        <View className="bg-surface/80 border border-border/60 rounded-2xl px-4 py-2 mb-6">
+          <CopyRow
+            label={t('profile.yourDid', 'Your DID')}
+            value={activeDid}
+            truncateLength={10}
+          />
+          <Text className="text-xs text-muted py-2">
+            {t(
+              'profile.yourDidHint',
+              'Share this with a project owner so they can invite you.',
+            )}
+          </Text>
         </View>
 
         {/* Real Profile Rows Group */}

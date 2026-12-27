@@ -807,7 +807,9 @@
     "idifMember": "IDIF メンバー",
     "editProfile": "プロフィールを編集",
     "editProfileHint": "名前、役割、スキル",
-    "viewWallet": "表示"
+    "viewWallet": "表示",
+    "yourDid": "あなたの DID",
+    "yourDidHint": "プロジェクトのオーナーにこれを共有すると、招待してもらえます。"
   },
   "demo": {
     "banner": "デモビルドです。実際のチェーンには何も記録されません。"

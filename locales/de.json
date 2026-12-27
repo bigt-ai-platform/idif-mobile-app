@@ -807,7 +807,9 @@
     "idifMember": "IDIF-Mitglied",
     "editProfile": "Profil bearbeiten",
     "editProfileHint": "Name, Rolle, Fähigkeiten",
-    "viewWallet": "Anzeigen"
+    "viewWallet": "Anzeigen",
+    "yourDid": "Deine DID",
+    "yourDidHint": "Teile dies mit einer Projektleitung, damit sie dich einladen kann."
   },
   "demo": {
     "banner": "Demo-Build. Nichts wird auf einer echten Chain aufgezeichnet."

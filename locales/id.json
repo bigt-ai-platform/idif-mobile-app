@@ -807,7 +807,9 @@
     "idifMember": "Anggota IDIF",
     "editProfile": "Edit profil",
     "editProfileHint": "Nama, peran, keahlian",
-    "viewWallet": "Lihat"
+    "viewWallet": "Lihat",
+    "yourDid": "DID Anda",
+    "yourDidHint": "Bagikan ini kepada pemilik proyek agar mereka dapat mengundang Anda."
   },
   "demo": {
     "banner": "Build demo. Tidak ada yang dicatat di chain sungguhan."

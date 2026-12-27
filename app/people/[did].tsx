@@ -1,7 +1,9 @@
 import { T } from '@/components/ui/T';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
+import { Copy } from 'lucide-react-native';
 import { Header } from '@/components/ui/Header';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -14,6 +16,7 @@ import { getProfile, type ProfileDto } from '@/services/backend/api';
 import { isBackendLive } from '@/services/backend/config';
 import { blobUrl } from '@/services/backend/records';
 import { PERSON_DIRECTORY } from '@/utils/search';
+import { useToast } from '@/hooks';
 
 /**
  * Public person profile. Live mode reads `social.profile`; the bundled
@@ -28,6 +31,7 @@ export default function PersonProfileScreen(): React.JSX.Element {
   const isBlocked = useBlockedStore((s) => s.isBlocked(targetDid));
   const block = useBlockedStore((s) => s.block);
   const unblock = useBlockedStore((s) => s.unblock);
+  const toast = useToast();
 
   const directoryEntry = useMemo(
     () =>
@@ -104,9 +108,21 @@ export default function PersonProfileScreen(): React.JSX.Element {
             {displayName}
           </Text>
           {handle ? <Text className="mt-1 text-xs text-muted">{handle}</Text> : null}
-          <Text className="mt-1 text-[11px] text-muted" numberOfLines={1}>
-            {targetDid}
-          </Text>
+          {targetDid ? (
+            <Pressable
+              onPress={async () => {
+                await Clipboard.setStringAsync(targetDid);
+                toast.show('DID copied', 'success');
+              }}
+              accessibilityRole="button"
+              className="mt-1 flex-row items-center gap-1.5"
+            >
+              <Text className="text-[11px] text-muted" numberOfLines={1}>
+                {targetDid}
+              </Text>
+              <Copy size={12} color="#A39B8F" />
+            </Pressable>
+          ) : null}
           {loading ? (
             <Text className="mt-2 text-xs text-muted"><T k="auto.548faadd6e">{"Loading profile…"}</T></Text>
           ) : null}

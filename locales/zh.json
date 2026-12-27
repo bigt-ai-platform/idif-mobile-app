@@ -807,7 +807,9 @@
     "idifMember": "IDIF 成员",
     "editProfile": "编辑个人资料",
     "editProfileHint": "姓名、角色、技能",
-    "viewWallet": "查看"
+    "viewWallet": "查看",
+    "yourDid": "你的 DID",
+    "yourDidHint": "将此分享给项目负责人，以便他们邀请你。"
   },
   "demo": {
     "banner": "演示版本。不会在真实链上记录任何内容。"

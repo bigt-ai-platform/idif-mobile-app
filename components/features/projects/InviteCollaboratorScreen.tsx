@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import { ChevronLeft } from 'lucide-react-native';
 import { RoleBadge } from '@/components/ui/RoleBadge';
 import { chainService } from '@/services/chainService';
@@ -23,6 +24,7 @@ import { useToast } from '@/hooks';
 import type { TeamRole } from '@/types/records';
 
 const ROLES: TeamRole[] = ['Owner', 'Maintainer', 'Contributor', 'Viewer'];
+type LookupType = 'did' | 'username' | 'email';
 
 const ROLE_DESCRIPTIONS: Record<TeamRole, string> = {
   Owner: 'Full control over the project and its settings',
@@ -30,6 +32,30 @@ const ROLE_DESCRIPTIONS: Record<TeamRole, string> = {
   Contributor: 'Can push commits and open work items',
   Viewer: 'Read-only access to files and discussions',
 };
+
+/** Turn the backend's terse rejection reasons into something a user can act on. */
+function describeInviteError(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  if (message === 'WALLET_LOCKED') {
+    return 'Unlock your wallet to send an invitation.';
+  }
+  if (message === 'only project leads may invite') {
+    return 'Only the project owner or a maintainer can invite collaborators.';
+  }
+  if (message === 'unknown project') {
+    return 'This project is not on the ledger yet. Reopen the project and try again.';
+  }
+  if (message.includes('invitee did') || message.includes('did:key')) {
+    return 'That is not a valid collaborator DID. Ask them to copy it from Profile → Your DID.';
+  }
+  if (message.includes('invalid invite role')) {
+    return 'Choose a valid access role and try again.';
+  }
+  if (message.includes('invite task description')) {
+    return 'The scope note is too long. Keep it under 500 characters.';
+  }
+  return message || 'Could not send the invitation.';
+}
 
 interface InviteCollaboratorScreenProps {
   /** Invite code carried by the public /join/<code> app link. */
@@ -41,7 +67,11 @@ export default function InviteCollaboratorScreen({
 }: InviteCollaboratorScreenProps = {}): React.JSX.Element {
   const router = useRouter();
   const toast = useToast();
-  const params = useLocalSearchParams<{ returnTo?: string; projectId?: string }>();
+  const params = useLocalSearchParams<{
+    returnTo?: string;
+    projectId?: string;
+    prefillDid?: string;
+  }>();
   const activeDid = useAuthStore((s) => s.activeDid);
   const state = useIdifState();
 
@@ -58,8 +88,14 @@ export default function InviteCollaboratorScreen({
     project?.groupId ??
     (/^[0-9a-f]{64}$/.test(requestedProject) ? requestedProject : '');
 
-  const [idType, setIdType] = useState<'username' | 'email'>('username');
-  const [identifier, setIdentifier] = useState('');
+  // Live invites are addressed to a wallet DID; username/email lookup only
+  // exists in the local mock ledger.
+  const [idType, setIdType] = useState<LookupType>(() =>
+    isBackendLive ? 'did' : 'username',
+  );
+  const [identifier, setIdentifier] = useState(() =>
+    typeof params.prefillDid === 'string' ? params.prefillDid : '',
+  );
   const [selectedRole, setSelectedRole] = useState<TeamRole>('Contributor');
   const [taskDesc, setTaskDesc] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,27 +113,34 @@ export default function InviteCollaboratorScreen({
   };
 
   const handleSendInvite = async () => {
-    if (!identifier.trim()) {
-      toast.show('Please enter a collaborator identifier.', 'error');
-      return;
-    }
-    if (!groupId) {
+    // DIDs never contain whitespace; strip what a paste or keyboard may add.
+    const rawIdentifier = identifier.replace(/\s+/g, '');
+    if (!rawIdentifier) {
       toast.show(
-        'Open the invitation from a project so it can target the project group.',
+        isBackendLive
+          ? 'Enter the collaborator’s DID (did:key:…).'
+          : 'Please enter a collaborator identifier.',
         'error',
       );
       return;
     }
-    if (idType === 'email' && !isBackendLive && !identifier.includes('@')) {
+    if (!groupId) {
+      toast.show(
+        'Open this screen from a project (Invite Member) so it can target the project group.',
+        'error',
+      );
+      return;
+    }
+    if (idType === 'email' && !isBackendLive && !rawIdentifier.includes('@')) {
       toast.show('Please enter a valid email address.', 'error');
       return;
     }
 
-    let inviteeDid = identifier.trim();
+    let inviteeDid = rawIdentifier.replace(/^["'<]+|["'>]+$/g, '');
     if (!inviteeDid.startsWith('did:')) {
       if (isBackendLive) {
         toast.show(
-          'Live invites need the collaborator’s DID (did:key:…). Ask them to share it from their profile.',
+          'Enter the collaborator’s did:key. They can copy it from Profile → Your DID.',
           'error',
         );
         return;
@@ -108,7 +151,15 @@ export default function InviteCollaboratorScreen({
           : `did:idif:${inviteeDid.replace('@', '')}`;
     }
     if (isBackendLive && !isValidDidKey(inviteeDid)) {
-      toast.show('That is not a valid did:key identifier.', 'error');
+      toast.show(
+        'That is not a valid did:key. Ask the collaborator to copy it from Profile → Your DID.',
+        'error',
+      );
+      return;
+    }
+    if (useAuthStore.getState().walletLocked) {
+      toast.show('Unlock your wallet to send an invitation.', 'info');
+      router.push('/wallet-locked' as never);
       return;
     }
 
@@ -125,12 +176,26 @@ export default function InviteCollaboratorScreen({
         },
         { from: activeDid, to: groupId }
       );
-      toast.show('Invitation anchored to ledger.', 'success');
+      toast.show(
+        isBackendLive
+          ? 'Invitation sent. Ask your collaborator to open IDIF to accept it.'
+          : 'Invitation anchored to ledger.',
+        'success',
+      );
       handleBack();
     } catch (e) {
-      toast.show(e instanceof Error ? e.message : 'Failed to anchor invitation', 'error');
+      toast.show(describeInviteError(e), 'error');
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handlePaste = async () => {
+    try {
+      const text = await Clipboard.getStringAsync();
+      if (text) setIdentifier(text.replace(/\s+/g, '').replace(/^["'<]+|["'>]+$/g, ''));
+    } catch {
+      // Clipboard access can be denied; the user can still type the DID.
     }
   };
 
@@ -206,61 +271,63 @@ export default function InviteCollaboratorScreen({
             ><T k="auto.241a3fca81">{"Send a signed invitation. They'll be anchored to the project ledger upon acceptance."}</T></Text>
           </View>
 
-          {/* Identity Type Toggle */}
-          <View style={{ gap: 10 }}>
-            <Text
-              style={{
-                fontFamily: 'Inter_600SemiBold',
-                fontSize: 12,
-                color: '#A39B8F',
-                textTransform: 'uppercase',
-                letterSpacing: 1,
-              }}
-            ><T k="auto.0b27480613">{"Lookup by"}</T></Text>
+          {/* Identity Type Toggle (mock mode only; live invites resolve by DID) */}
+          {!isBackendLive && (
+            <View style={{ gap: 10 }}>
+              <Text
+                style={{
+                  fontFamily: 'Inter_600SemiBold',
+                  fontSize: 12,
+                  color: '#A39B8F',
+                  textTransform: 'uppercase',
+                  letterSpacing: 1,
+                }}
+              ><T k="auto.0b27480613">{"Lookup by"}</T></Text>
 
-            <View
-              style={{
-                flexDirection: 'row',
-                backgroundColor: '#1E1B16',
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: '#35302A',
-                padding: 4,
-                gap: 4,
-              }}
-            >
-              {(['username', 'email'] as const).map((type) => {
-                const isActive = idType === type;
-                return (
-                  <TouchableOpacity
-                    key={type}
-                    onPress={() => {
-                      setIdType(type);
-                      setIdentifier('');
-                    }}
-                    activeOpacity={0.75}
-                    style={{
-                      flex: 1,
-                      paddingVertical: 9,
-                      borderRadius: 9,
-                      alignItems: 'center',
-                      backgroundColor: isActive ? '#E0A01B' : 'transparent',
-                    }}
-                  >
-                    <Text
+              <View
+                style={{
+                  flexDirection: 'row',
+                  backgroundColor: '#1E1B16',
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: '#35302A',
+                  padding: 4,
+                  gap: 4,
+                }}
+              >
+                {(['username', 'email'] as const).map((type) => {
+                  const isActive = idType === type;
+                  return (
+                    <TouchableOpacity
+                      key={type}
+                      onPress={() => {
+                        setIdType(type);
+                        setIdentifier('');
+                      }}
+                      activeOpacity={0.75}
                       style={{
-                        fontFamily: 'Inter_600SemiBold',
-                        fontSize: 13,
-                        color: isActive ? '#14110C' : '#A39B8F',
+                        flex: 1,
+                        paddingVertical: 9,
+                        borderRadius: 9,
+                        alignItems: 'center',
+                        backgroundColor: isActive ? '#E0A01B' : 'transparent',
                       }}
                     >
-                      {type === 'username' ? 'Username' : 'Email'}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
+                      <Text
+                        style={{
+                          fontFamily: 'Inter_600SemiBold',
+                          fontSize: 13,
+                          color: isActive ? '#14110C' : '#A39B8F',
+                        }}
+                      >
+                        {type === 'username' ? 'Username' : 'Email'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
-          </View>
+          )}
 
           {/* Identifier Input */}
           <View style={{ gap: 8 }}>
@@ -273,11 +340,19 @@ export default function InviteCollaboratorScreen({
                 letterSpacing: 1,
               }}
             >
-              {idType === 'username' ? 'Username or DID' : 'Email address'}
+              {isBackendLive ? (
+                <T k="auto.6e4547eecf">{"Collaborator DID"}</T>
+              ) : idType === 'username' ? (
+                'Username or DID'
+              ) : (
+                'Email address'
+              )}
             </Text>
 
             <View
               style={{
+                flexDirection: 'row',
+                alignItems: 'center',
                 backgroundColor: '#1E1B16',
                 borderRadius: 12,
                 borderWidth: 1,
@@ -289,7 +364,9 @@ export default function InviteCollaboratorScreen({
                 value={identifier}
                 onChangeText={setIdentifier}
                 placeholder={
-                  idType === 'username'
+                  isBackendLive
+                    ? 'did:key:z6Mk…'
+                    : idType === 'username'
                     ? '@username   or   did:idif:...'
                     : 'colleague@company.com'
                 }
@@ -298,13 +375,42 @@ export default function InviteCollaboratorScreen({
                 autoCapitalize="none"
                 autoCorrect={false}
                 style={{
+                  flex: 1,
                   paddingVertical: 14,
                   fontSize: 15,
                   fontFamily: 'Inter_400Regular',
                   color: '#FFFFFF',
                 }}
               />
+              {isBackendLive && (
+                <TouchableOpacity
+                  onPress={handlePaste}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  style={{ paddingVertical: 10, paddingLeft: 10 }}
+                >
+                  <Text
+                    style={{
+                      fontFamily: 'Inter_600SemiBold',
+                      fontSize: 12,
+                      color: '#E0A01B',
+                    }}
+                  ><T k="auto.db2483000d">{"Paste"}</T></Text>
+                </TouchableOpacity>
+              )}
             </View>
+
+            {isBackendLive && (
+              <Text
+                style={{
+                  fontFamily: 'Inter_400Regular',
+                  fontSize: 12,
+                  color: '#A39B8F',
+                  paddingHorizontal: 2,
+                  lineHeight: 17,
+                }}
+              ><T k="auto.f8d482f2ce">{"Your collaborator can copy their DID from Profile → Your DID."}</T></Text>
+            )}
 
             {idType === 'email' && (
               <Text
@@ -465,4 +571,3 @@ export default function InviteCollaboratorScreen({
     </SafeAreaView>
   );
 }
-

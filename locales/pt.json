@@ -807,7 +807,9 @@
     "idifMember": "Membro IDIF",
     "editProfile": "Editar perfil",
     "editProfileHint": "Nome, função, habilidades",
-    "viewWallet": "Ver"
+    "viewWallet": "Ver",
+    "yourDid": "Seu DID",
+    "yourDidHint": "Compartilhe com o proprietário do projeto para que ele possa convidar você."
   },
   "demo": {
     "banner": "Versão de demonstração. Nada é registrado em uma blockchain real."
