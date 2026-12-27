@@ -378,7 +378,7 @@ if [ "$UPLOAD" = "1" ] || [ "$DRY_RUN" = "1" ]; then
   if ! mc_cp "up/$S3_BUCKET/$S3_PREFIX/$NAME" "/out/$VERIFY"; then
     echo "verify: S3 read credentials were rejected — retrying via public URL" >&2
     curl -fsSL --retry 3 --retry-delay 2 -o "$OUT_DIR/$VERIFY" \
-      "${PUBLIC_BASE_URL%/}/$S3_BUCKET/$S3_PREFIX/$NAME" \
+      "${PUBLIC_BASE_URL%/}/$S3_PREFIX/$NAME" \
       || { echo "could not re-download $NAME to verify it" >&2; exit 1; }
   fi
   GOT_SHA="$(sha256sum "$OUT_DIR/$VERIFY" | cut -d' ' -f1)"
