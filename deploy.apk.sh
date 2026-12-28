@@ -185,6 +185,16 @@ if [ "$SKIP_BUILD" = "0" ]; then
     export ANDROID_HOME="$HOME/android-sdk"
     export ANDROID_SDK_ROOT="$ANDROID_HOME"
   fi
+  # react-native-worklets' CMake configure task fails on JDK 24+ ("A
+  # restricted method in java.lang.System has been called"), so fall back to
+  # the Gradle-managed JDK 21 instead of inheriting a newer JAVA_HOME.
+  if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    jdk_major="$("$JAVA_HOME/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p' | head -1)"
+    if [ "${jdk_major:-0}" -gt 21 ]; then
+      echo "note: JDK $jdk_major at JAVA_HOME breaks react-native-worklets CMake; using JDK 21 for this build" >&2
+      unset JAVA_HOME
+    fi
+  fi
   if [ -z "${JAVA_HOME:-}" ]; then
     for candidate in "$HOME/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2" /usr/lib/jvm/java-21-openjdk-amd64; do
       [ -x "$candidate/bin/javac" ] && export JAVA_HOME="$candidate" && break
