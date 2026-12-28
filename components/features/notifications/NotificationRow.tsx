@@ -4,6 +4,10 @@ import type { NotificationItem } from '@/domain/projectors';
 import { useRouter } from 'expo-router';
 import { InlineInviteActions } from './InlineInviteActions';
 import { X } from 'lucide-react-native';
+import {
+  resolveNotificationRoute,
+  shouldShowInviteActions,
+} from './notificationRouting';
 
 interface NotificationRowProps {
   item: NotificationItem;
@@ -41,18 +45,11 @@ export function NotificationRow({
 
   function handlePress() {
     onMarkRead(item.id);
-    if (item.targetRoute) {
-      router.push(item.targetRoute as any);
-    } else if (item.campaignId) {
-      router.push(`/funding/campaign/${item.campaignId}` as any);
-    } else if (item.type === 'license') {
-      router.push('/ip/licenses');
-    } else if (item.type === 'transfer' || item.type === 'invitation') {
-      router.push('/(tabs)/projects');
-    }
+    const route = resolveNotificationRoute(item);
+    if (route) router.push(route as any);
   }
 
-  const isInvite = item.type === 'invitation';
+  const isInvite = shouldShowInviteActions(item);
 
   return (
     <Pressable

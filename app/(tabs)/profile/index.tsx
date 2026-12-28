@@ -11,7 +11,7 @@ import { CopyRow } from "@/components/ui/CopyRow";
 import { useAuthStore } from "@/store/authStore";
 import { authService } from "@/services/authService";
 import { useIdifState } from "@/hooks/useIdifState";
-import { useProfileStore } from "@/store/profileStore";
+import { useNotifications } from "@/hooks/useNotifications";
 import { getEntitlements } from "@/utils/entitlements";
 import { useMatches } from "@/hooks/useMatches";
 import { AI_ASSIST_ENABLED } from "@/constants/config";
@@ -24,6 +24,7 @@ interface ProfileRowProps {
   onPress: () => void;
   tone?: "default" | "danger";
   last?: boolean;
+  dot?: boolean;
 }
 
 function ProfileRow({
@@ -32,6 +33,7 @@ function ProfileRow({
   onPress,
   tone = "default",
   last,
+  dot,
 }: ProfileRowProps) {
   return (
     <Pressable
@@ -48,6 +50,12 @@ function ProfileRow({
         {label}
       </Text>
       <View className="flex-row items-center gap-2">
+        {dot ? (
+          <View
+            testID="notification-badge-dot"
+            className="w-2 h-2 rounded-full bg-amber"
+          />
+        ) : null}
         {value ? <Text className="text-sm text-muted">{value}</Text> : null}
         <ChevronRight size={16} color="#A39B8F" />
       </View>
@@ -64,8 +72,7 @@ export default function ProfileScreen() {
   const confirmRef = useRef<BottomSheetModal>(null);
 
   const state = useIdifState();
-  const readIds = useProfileStore((s) => s.readNotificationIds);
-  const dismissedIds = useProfileStore((s) => s.dismissedNotificationIds);
+  const { unreadCount } = useNotifications();
 
   // Derive status values for rows
   const userSubs = state.subscriptions.filter(
@@ -95,12 +102,6 @@ export default function ProfileScreen() {
     count: userLicenses.length,
   });
 
-  const unreadCount = state.notifications.filter(
-    (n) =>
-      (!n.forDid || n.forDid === activeDid) &&
-      !dismissedIds.includes(n.id) &&
-      !readIds.includes(n.id),
-  ).length;
   const notifValue =
     unreadCount > 0
       ? t('profile.newCount', '{{count}} new', { count: unreadCount })
@@ -221,6 +222,7 @@ export default function ProfileScreen() {
           <ProfileRow
             label={t("profile.notifications", "Notifications")}
             value={notifValue}
+            dot={unreadCount > 0}
             onPress={() => router.push("/(tabs)/profile/notifications")}
           />
           <ProfileRow

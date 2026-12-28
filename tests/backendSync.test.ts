@@ -30,6 +30,8 @@ const IP_ID = 'a'.repeat(32);
 const GROUP_ID = 'b'.repeat(64);
 const CAMPAIGN_ID = 'c'.repeat(32);
 const NOW = Date.now();
+const INVITE_TXID = '9'.repeat(64);
+const INVITE_TS = NOW - 5000;
 
 function json(body: unknown, status = 200): Response {
   return {
@@ -154,6 +156,21 @@ describe('syncBackendState', () => {
             },
           ],
           applications: [],
+          invites: [
+            {
+              txid: INVITE_TXID,
+              ts: INVITE_TS,
+              record: {
+                type: 'social.group-invite',
+                from: OTHER,
+                to: OTHER,
+                groupId: GROUP_ID,
+                inviteeDid: OTHER,
+                role: 'contributor',
+                status: 'accepted',
+              },
+            },
+          ],
         });
       }
       if (url.includes('/projects?')) return json({ items: [project] });
@@ -270,6 +287,8 @@ describe('syncBackendState', () => {
       status: 'accepted',
       role: 'Contributor',
     });
+    expect(byType('group-invite')[0].txid).toBe(INVITE_TXID);
+    expect(byType('group-invite')[0].ts).toBe(new Date(INVITE_TS).toISOString());
     expect(byType('worklog')[0].payload).toMatchObject({
       hours: 6.5,
       memberDid: OTHER,

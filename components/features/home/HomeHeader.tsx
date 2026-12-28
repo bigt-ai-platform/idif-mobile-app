@@ -1,8 +1,8 @@
 import { T } from '@/components/ui/T';
 import React from "react";
 import { Pressable, Text, View } from "react-native";
-import { Bell, ShieldCheck } from "lucide-react-native";
-import { Avatar } from "@/components/ui";
+import { ShieldCheck } from "lucide-react-native";
+import { Avatar, NotificationBell } from "@/components/ui";
 import { useAuthStore } from "@/store/authStore";
 import { useRouter } from "expo-router";
 import { Colors } from "@/constants/theme";
@@ -65,16 +65,13 @@ export function HomeAppBar(): React.JSX.Element {
           </Text>
         </Pressable>
 
-        <Pressable
-          onPress={() => router.push("/(tabs)/profile/notifications")}
-          accessibilityRole="button"
-          accessibilityLabel="Notifications"
-          className="items-center justify-center"
-          style={{ width: 40, height: 40 }}
-          hitSlop={6}
-        >
-          <Bell size={20} color={Colors.muted} strokeWidth={1.8} />
-        </Pressable>
+        <NotificationBell
+          size={20}
+          color={Colors.muted}
+          strokeWidth={1.8}
+          hitBox={40}
+          dotBorderColor={Colors.background}
+        />
 
         <Pressable
           onPress={() => router.push("/(tabs)/profile")}

@@ -111,6 +111,8 @@ export interface ProjectDetailDto {
   worklogs: WorklogDto[];
   payouts: PayoutDto[];
   applications: ProjectApplicationDto[];
+  /** Present for project owners/maintainers: full invite history. */
+  invites?: ProjectInviteDto[];
 }
 
 export interface CampaignDto {
@@ -428,9 +430,20 @@ export async function transferIp(input: { ipId: string; newOwner: string }): Pro
 
 // ── projects / workspace ──────────────────────────────────────────────────
 
+export interface ProjectInviteRecordDto {
+  from?: string;
+  to?: string;
+  groupId?: string;
+  inviteeDid?: string;
+  role?: string;
+  status?: string;
+  taskDescription?: string;
+  [key: string]: unknown;
+}
+
 export interface ProjectInviteDto {
   txid: string;
-  record: Record<string, unknown>;
+  record: ProjectInviteRecordDto;
   ts: number;
 }
 

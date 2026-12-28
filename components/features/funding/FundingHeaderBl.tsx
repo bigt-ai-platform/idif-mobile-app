@@ -1,8 +1,8 @@
 import { T } from '@/components/ui/T';
 import React from "react";
 import { Pressable, Text, View } from "react-native";
-import { Bell, ShieldCheck } from "lucide-react-native";
-import { Avatar } from "@/components/ui";
+import { ShieldCheck } from "lucide-react-native";
+import { Avatar, NotificationBell } from "@/components/ui";
 import { useAuthStore } from "@/store/authStore";
 import { useRouter } from "expo-router";
 
@@ -68,16 +68,12 @@ export function FundingHeaderBl(): React.JSX.Element {
       </View>
 
       <View className="flex-row items-center" style={{ gap: 8 }}>
-        <Pressable
-          onPress={() => router.push("/(tabs)/profile/notifications")}
-          accessibilityRole="button"
-          accessibilityLabel="Notifications"
-          className="items-center justify-center"
-          style={{ width: 44, height: 44 }}
-          hitSlop={6}
-        >
-          <Bell size={22} color={colors.muted} />
-        </Pressable>
+        <NotificationBell
+          size={22}
+          color={colors.muted}
+          hitBox={44}
+          dotBorderColor={colors.background}
+        />
         <Pressable
           onPress={() => router.push("/(tabs)/profile")}
           accessibilityRole="button"

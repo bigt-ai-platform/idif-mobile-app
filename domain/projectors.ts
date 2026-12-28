@@ -101,6 +101,8 @@ export interface NotificationItem {
   /** Invitation target, so the accept action can use the real group. */
   groupId?: string;
   inviteRole?: string;
+  /** Pending invitations render accept/decline; accepted ones do not. */
+  inviteStatus?: string;
 }
 
 export interface ProjectedState {
@@ -131,6 +133,17 @@ export function maskSupporter(backerDid: string, anon: boolean, viewerDid?: stri
   if (!anon) return backerDid;
   if (viewerDid && viewerDid === backerDid) return backerDid;
   return 'Anonymous';
+}
+
+function capitalizeRole(role?: string): string {
+  const value = (role ?? 'Contributor').trim();
+  if (!value) return 'Contributor';
+  return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
+}
+
+function shortDid(did: string): string {
+  const suffix = did.slice(-4);
+  return did ? `Member ${suffix}` : 'A collaborator';
 }
 
 export const MAX_PROJECTION_RECORDS = 5000;
@@ -165,10 +178,19 @@ export function buildState(records: SignedRecord[]): ProjectedState {
   });
   const projects = Array.from(projectsById.values());
 
-  const members = accepted
+  const memberByKey = new Map<string, { groupId: string; did: string; role: string }>();
+  accepted
     .filter((r): r is SignedRecord<'group-invite'> => r.type === 'group-invite')
     .filter((r) => r.status === 'confirmed' && r.payload.status === 'accepted')
-    .map((r) => ({ groupId: r.payload.groupId, did: r.payload.inviteeDid, role: r.payload.role }));
+    .forEach((r) => {
+      const key = `${r.payload.groupId}:${r.payload.inviteeDid}`;
+      memberByKey.set(key, {
+        groupId: r.payload.groupId,
+        did: r.payload.inviteeDid,
+        role: r.payload.role,
+      });
+    });
+  const members = Array.from(memberByKey.values());
 
   const worklogs = accepted.filter((r): r is SignedRecord<'worklog'> => r.type === 'worklog' && r.status === 'confirmed');
   const payouts = accepted.filter((r): r is SignedRecord<'payout'> => r.type === 'payout').map((r) => r.payload.settlementVerified ? r : { ...r, status: 'pending' as const, final: false });
@@ -324,7 +346,7 @@ export function buildState(records: SignedRecord[]): ProjectedState {
       notifications.push({
         id: `update-${up.txid}-${backerDid}`, title: `Update: ${up.payload.title}`, body: up.payload.body,
         campaignId: up.payload.campaignId, ts: up.payload.ts || up.ts, forDid: backerDid, type: 'campaign-update',
-        targetRoute: `/funding/${up.payload.campaignId}`,
+        targetRoute: `/funding/campaign/${up.payload.campaignId}`,
       });
     });
   });
@@ -335,7 +357,7 @@ export function buildState(records: SignedRecord[]): ProjectedState {
       notifications.push({
         id: `ms-${ms.txid}-${backerDid}`, title: `Milestone Reached: ${ms.payload.title}`,
         campaignId: ms.payload.campaignId, ts: ms.ts, forDid: backerDid, type: 'milestone-reached',
-        targetRoute: `/funding/${ms.payload.campaignId}`,
+        targetRoute: `/funding/campaign/${ms.payload.campaignId}`,
       });
     });
   });
@@ -346,7 +368,7 @@ export function buildState(records: SignedRecord[]): ProjectedState {
       notifications.push({
         id: `pledge-${pl.txid}`, title: `New pledge of ${pl.payload.amount} ${pl.payload.currency}`,
         campaignId: camp.id, ts: pl.ts, forDid: camp.creatorDid, type: 'pledge-received',
-        targetRoute: `/funding/${camp.id}`,
+        targetRoute: `/funding/campaign/${camp.id}`,
       });
     }
   });
@@ -380,18 +402,75 @@ export function buildState(records: SignedRecord[]): ProjectedState {
   });
 
   // Group invite notifications
-  accepted
-    .filter((r): r is SignedRecord<'group-invite'> => r.type === 'group-invite')
+  const groupInvites = accepted.filter(
+    (r): r is SignedRecord<'group-invite'> => r.type === 'group-invite',
+  );
+  groupInvites.forEach((r) => {
+    const inv = r.payload as { inviteeDid: string; groupId: string; status: string; role?: string };
+    if (inv.status === 'pending' || !inv.status) {
+      const project = projects.find(
+        (p) => p.groupId === inv.groupId || p.id === inv.groupId,
+      );
+      notifications.push({
+        id: `inv-${r.txid}`,
+        title: 'Collaboration invitation',
+        body: project
+          ? `Invited to "${project.title}" as ${capitalizeRole(inv.role)}`
+          : 'You have been invited to a project',
+        ts: r.ts,
+        forDid: inv.inviteeDid,
+        type: 'invitation',
+        targetRoute: inv.groupId
+          ? `/join/${inv.groupId}`
+          : '/(tabs)/projects',
+        groupId: inv.groupId,
+        inviteRole: inv.role,
+        inviteStatus: 'pending',
+      });
+    }
+  });
+
+  // Tell the project lead when a collaborator accepts their invitation.
+  const notifiedAcceptances = new Set<string>();
+  groupInvites
+    .filter(
+      (r) =>
+        r.type === 'group-invite' &&
+        r.status === 'confirmed' &&
+        r.payload.status === 'accepted',
+    )
     .forEach((r) => {
-      const inv = r.payload as { inviteeDid: string; groupId: string; status: string };
-      if (inv.status === 'pending' || !inv.status) {
-        notifications.push({
-          id: `inv-${r.txid}`, title: 'Collaboration invitation',
-          body: `You have been invited to a project`, ts: r.ts,
-          forDid: inv.inviteeDid, type: 'invitation', targetRoute: `/(tabs)/projects`,
-          groupId: inv.groupId, inviteRole: (r.payload as { role?: string }).role,
-        });
-      }
+      const inv = r.payload as {
+        inviteeDid: string;
+        groupId: string;
+        role?: string;
+      };
+      const project = projects.find(
+        (p) => p.groupId === inv.groupId || p.id === inv.groupId,
+      );
+      if (!project) return;
+      const key = `${inv.groupId}:${inv.inviteeDid}`;
+      if (notifiedAcceptances.has(key)) return;
+      notifiedAcceptances.add(key);
+      const pendingInvite = groupInvites.find(
+        (candidate) =>
+          candidate.type === 'group-invite' &&
+          candidate.payload.groupId === inv.groupId &&
+          candidate.payload.inviteeDid === inv.inviteeDid &&
+          candidate.payload.status === 'pending',
+      );
+      const inviterDid = pendingInvite?.from ?? project.ownerDid;
+      if (!inviterDid || inviterDid === inv.inviteeDid) return;
+      notifications.push({
+        id: `inv-joined-${r.txid}`,
+        title: `Invitation accepted`,
+        body: `${shortDid(inv.inviteeDid)} joined "${project.title}" as ${capitalizeRole(inv.role)}`,
+        ts: r.ts,
+        forDid: inviterDid,
+        type: 'member-joined',
+        targetRoute: `/(tabs)/projects/${project.id}/team`,
+        groupId: inv.groupId,
+      });
     });
 
   // Transfer notifications

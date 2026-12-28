@@ -14,12 +14,13 @@ export function useProject(id: string) {
   const fetchedFor = useRef<string | null>(null);
 
   useEffect(() => {
-    // Cold links (deep link / notification) can land before the cache holds
-    // this project; fetch once in the background.
-    if (!isBackendLive || project || fetchedFor.current === id) return;
+    // Refresh when the project screen mounts so a collaborator who accepted an
+    // invitation on another device appears in the roster without a restart.
+    // Cold links also get their first fetch here.
+    if (!isBackendLive || fetchedFor.current === id) return;
     fetchedFor.current = id;
     void syncBackendState().catch((error) => console.warn('backend sync failed', error));
-  }, [id, project]);
+  }, [id]);
 
   return { project, loading: false, error: project ? null : 'Project not found.' };
 }

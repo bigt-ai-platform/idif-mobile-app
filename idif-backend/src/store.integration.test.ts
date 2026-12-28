@@ -202,6 +202,14 @@ maybe('group invitations project membership only after the invitee accepts', asy
   const detail = await store!.projectDetail(groupId, invitee.did);
   assert.equal(detail?.project.roles[invitee.did], 'contributor');
   assert.equal((await store!.invitesFor(invitee.did)).length, 0);
+  const ownerDetail = await store!.projectDetail(groupId, owner.did);
+  assert.ok(
+    ownerDetail?.invites.some(
+      (invite) =>
+        invite.txid === accepted.txid &&
+        (invite.record as { status?: string }).status === 'accepted',
+    ),
+  );
 });
 
 maybe('enforces IP ownership for registration, licensing and transfer', async () => {

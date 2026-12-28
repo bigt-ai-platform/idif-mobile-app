@@ -26,7 +26,11 @@ import { TermsUpdatedScreen } from '@/components/features/legal/TermsUpdatedScre
 import { MaintenanceScreen, UpdateRequiredScreen } from '@/components/features/system';
 import { DEV_TOOLS_ENABLED, LEGAL_VERSION } from '@/constants/config';
 import { isBackendLive } from '@/services/backend/config';
-import { syncBackendState } from '@/services/backend/sync';
+import {
+  syncBackendState,
+  syncBackendStateIfStale,
+} from '@/services/backend/sync';
+import { useNotificationsStore } from '@/store/notificationsStore';
 import { syncUserStateFromServer } from '@/services/backend/userStateSync';
 import { useAutoUpdatePrompt } from '@/hooks/useAppUpdate';
 import { usePushRegistration } from '@/hooks/usePushRegistration';
@@ -146,6 +150,15 @@ export default function RootLayout() {
       },
     );
   }, [isAuthenticated, hasHydrated]);
+
+  // Refresh projections and server notifications when the user moves between
+  // screens, throttled so rapid navigation does not refetch everything.
+  useEffect(() => {
+    if (!isBackendLive || !isAuthenticated || !hasHydrated) return;
+    const activeDid = useAuthStore.getState().activeDid;
+    void syncBackendStateIfStale(activeDid).catch(() => undefined);
+    void useNotificationsStore.getState().refresh(activeDid);
+  }, [pathname, isAuthenticated, hasHydrated]);
 
   useEffect(() => {
     if (!isReady || !hasHydrated) return;

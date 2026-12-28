@@ -157,9 +157,69 @@ function projectRecords(project: ProjectDto, detail?: ProjectDetailDto): SignedR
   // Mission clearance: the projector reads accepted `group-invite` records to
   // build the member list. Backend project detail exposes roles per DID.
   const owners = new Set<string>([project.owner]);
+  const acceptedInvitees = new Set<string>();
+
+  // Project leads get the real invite history (txid + timestamp), which keeps
+  // the accepted-member notification fresh instead of dating it to the
+  // project's creation time like the synthetic role mirror below.
+  for (const invite of detail?.invites ?? []) {
+    const inv = invite.record ?? {};
+    const groupId =
+      typeof inv.groupId === 'string' && inv.groupId
+        ? inv.groupId
+        : project.projectId;
+    const inviteeDid =
+      typeof inv.inviteeDid === 'string'
+        ? inv.inviteeDid
+        : typeof inv.to === 'string'
+          ? inv.to
+          : '';
+    if (!inviteeDid) continue;
+    const status =
+      typeof inv.status === 'string' && inv.status ? inv.status : 'pending';
+    if (status === 'accepted') acceptedInvitees.add(inviteeDid);
+    const role = String(inv.role ?? 'contributor').toLowerCase();
+    const normalizedRole =
+      role === 'owner'
+        ? 'Owner'
+        : role === 'maintainer'
+          ? 'Maintainer'
+          : role === 'viewer'
+            ? 'Viewer'
+            : 'Contributor';
+    const from =
+      typeof inv.from === 'string' && inv.from
+        ? inv.from
+        : status === 'pending'
+          ? project.owner
+          : inviteeDid;
+    records.push(
+      makeRecord(
+        'group-invite',
+        from,
+        groupId,
+        {
+          groupId,
+          inviteeDid,
+          role: normalizedRole as never,
+          status,
+          taskDescription:
+            typeof inv.taskDescription === 'string'
+              ? inv.taskDescription
+              : undefined,
+        },
+        invite.txid,
+        invite.ts,
+      ),
+    );
+  }
+
   for (const [did, role] of Object.entries(project.roles ?? {})) {
     if (!did || owners.has(did)) continue;
     owners.add(did);
+    // The mirror is only a fallback for older backends and roles that have no
+    // stored invite record (e.g. direct ownership grants).
+    if (acceptedInvitees.has(did)) continue;
     records.push(
       makeRecord(
         'group-invite',
@@ -422,6 +482,9 @@ export interface BackendSyncResult {
   records: number;
 }
 
+let lastSyncAt = 0;
+let syncInFlight: Promise<BackendSyncResult | null> | null = null;
+
 /**
  * Pull the backend's projections for one DID and replace the local ledger
  * cache. Safe to call repeatedly; a failed sync leaves the previous cache
@@ -672,8 +735,10 @@ export async function syncBackendState(didOverride?: string): Promise<BackendSyn
 
   useLedgerStore.getState().replace(unique);
   useLedgerStore.getState().setSyncState('ready');
+  lastSyncAt = Date.now();
   return { did, records: unique.length };
   } catch (error) {
+    lastSyncAt = Date.now();
     useLedgerStore
       .getState()
       .setSyncState(
@@ -682,4 +747,22 @@ export async function syncBackendState(didOverride?: string): Promise<BackendSyn
       );
     throw error;
   }
+}
+
+/**
+ * Refresh the projection cache only when it is older than `maxAgeMs`.
+ * Navigation/focus hooks use this so accepting an invitation on another device
+ * shows up without hammering the read API on every tab switch.
+ */
+export function syncBackendStateIfStale(
+  didOverride?: string,
+  maxAgeMs = 20_000,
+): Promise<BackendSyncResult | null> {
+  if (!isBackendLive) return Promise.resolve(null);
+  if (syncInFlight) return syncInFlight;
+  if (Date.now() - lastSyncAt < maxAgeMs) return Promise.resolve(null);
+  syncInFlight = syncBackendState(didOverride).finally(() => {
+    syncInFlight = null;
+  });
+  return syncInFlight;
 }

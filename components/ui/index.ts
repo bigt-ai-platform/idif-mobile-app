@@ -8,6 +8,7 @@ export * from './Divider';
 export * from './EmptyState';
 export * from './FilterTabs';
 export * from './Header';
+export * from './NotificationBell';
 export * from './Icon';
 export * from './Input';
 export * from './ListRow';

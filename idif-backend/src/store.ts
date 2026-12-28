@@ -1652,6 +1652,7 @@ export class IdifStore {
     if ((project.rowCount ?? 0) === 0) return null;
     const row = project.rows[0];
     const roles = (row.roles ?? {}) as Record<string, string>;
+    const admin = viewerDid && (viewerDid === row.owner_did || ['owner', 'maintainer'].includes(roles[viewerDid]));
     const visible =
       row.visibility === 'public' ||
       row.owner_did === viewerDid ||
@@ -1668,14 +1669,38 @@ export class IdifStore {
          FROM payouts WHERE project_id=$1 ORDER BY ts DESC`,
       [projectId],
     );
-    const admin = viewerDid && (viewerDid === row.owner_did || ['owner', 'maintainer'].includes(roles[viewerDid]));
     const applications = viewerDid ? await this.projectApplications({ projectId, applicantDid: admin ? undefined : viewerDid }) : [];
+    // Project leads need the invite history (including who accepted and when)
+    // so the owner's device can show a notification for a new collaborator
+    // instead of waiting for the synthetic role roster to refresh.
+    const invites = admin ? await this.invitesForProject(projectId) : [];
     return {
       project: projectRow(project.rows[0]),
       worklogs: worklogs.rows.map(worklogRow),
       payouts: payouts.rows.map(payoutRow),
       applications,
+      invites,
     };
+  }
+
+  /** All group invitations for one project, oldest first. Admin reads only. */
+  async invitesForProject(projectId: string): Promise<
+    Array<{ txid: string; record: SocialRecord; ts: number }>
+  > {
+    const res = await this.pool.query(
+      `SELECT txid, record, EXTRACT(EPOCH FROM created_at)*1000 AS ts
+         FROM idif_records
+        WHERE type='social.group-invite'
+          AND record->>'groupId'=$1
+        ORDER BY created_at ASC
+        LIMIT 200`,
+      [projectId],
+    );
+    return res.rows.map((row) => ({
+      txid: String(row.txid),
+      record: row.record as SocialRecord,
+      ts: Number(row.ts),
+    }));
   }
 
   async projectApplications(opts: { projectId?: string; applicantDid?: string }) {

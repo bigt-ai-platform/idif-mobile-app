@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router';
 import { Colors } from '@/constants/theme';
 import { useT } from '@/hooks/useT';
 import { useAuthStore } from '@/store/authStore';
+import { useNotifications } from '@/hooks/useNotifications';
 import { canPublishIdea } from '@/utils/roleAccess';
 
 const items = [
@@ -21,6 +22,7 @@ export function StatStrip({ summary }: { summary?: DashboardSummary }): React.JS
   const router = useRouter();
   const { t } = useT();
   const role = useAuthStore((s) => s.user?.role);
+  const { unreadCount } = useNotifications();
   if (!summary) return null;
 
   return (
@@ -58,7 +60,23 @@ export function StatStrip({ summary }: { summary?: DashboardSummary }): React.JS
             >
               {label}
             </Text>
-            <Icon size={14} color={Colors.primary} strokeWidth={2} />
+            <View>
+              <Icon size={14} color={Colors.primary} strokeWidth={2} />
+              {key === 'notifications' && unreadCount > 0 ? (
+                <View
+                  testID="notification-badge-dot"
+                  style={{
+                    position: 'absolute',
+                    top: -3,
+                    right: -3,
+                    width: 7,
+                    height: 7,
+                    borderRadius: 3.5,
+                    backgroundColor: '#FFBB39',
+                  }}
+                />
+              ) : null}
+            </View>
           </View>
           <Text
             style={{
