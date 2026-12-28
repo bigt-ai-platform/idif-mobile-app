@@ -185,20 +185,30 @@ if [ "$SKIP_BUILD" = "0" ]; then
     export ANDROID_HOME="$HOME/android-sdk"
     export ANDROID_SDK_ROOT="$ANDROID_HOME"
   fi
-  # react-native-worklets' CMake configure task fails on JDK 24+ ("A
-  # restricted method in java.lang.System has been called"), so fall back to
-  # the Gradle-managed JDK 21 instead of inheriting a newer JAVA_HOME.
-  if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
-    jdk_major="$("$JAVA_HOME/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p' | head -1)"
-    if [ "${jdk_major:-0}" -gt 21 ]; then
-      echo "note: JDK $jdk_major at JAVA_HOME breaks react-native-worklets CMake; using JDK 21 for this build" >&2
-      unset JAVA_HOME
+  if [ -z "${JAVA_HOME:-}" ]; then
+    PATH_JAVA="$(command -v java 2>/dev/null || true)"
+    if [ -n "$PATH_JAVA" ]; then
+      PATH_JAVA_HOME="$(cd "$(dirname "$PATH_JAVA")/.." 2>/dev/null && pwd || true)"
+      if [ -n "$PATH_JAVA_HOME" ] && [ -x "$PATH_JAVA_HOME/bin/javac" ] && [ -f "$PATH_JAVA_HOME/release" ]; then
+        export JAVA_HOME="$PATH_JAVA_HOME"
+      fi
     fi
   fi
   if [ -z "${JAVA_HOME:-}" ]; then
     for candidate in "$HOME/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2" /usr/lib/jvm/java-21-openjdk-amd64; do
       [ -x "$candidate/bin/javac" ] && export JAVA_HOME="$candidate" && break
     done
+  fi
+  # AGP's prefab integration treats the JDK 24+ "A restricted method in
+  # java.lang.System has been called" warning emitted by its child JVM as a
+  # fatal error. Granting native access to unnamed modules fixes that warning
+  # while keeping the JDK the build environment already selected.
+  PREFAB_JAVA_TOOL_OPTIONS=""
+  if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    jdk_major="$("$JAVA_HOME/bin/java" -version 2>&1 | sed -n 's/.*version "\([0-9][0-9]*\).*/\1/p' | head -1)"
+    if [ "${jdk_major:-0}" -gt 21 ]; then
+      PREFAB_JAVA_TOOL_OPTIONS="--enable-native-access=ALL-UNNAMED"
+    fi
   fi
   # apksigner's launcher resolves `java` from PATH, not JAVA_HOME.
   [ -n "${JAVA_HOME:-}" ] && export PATH="$JAVA_HOME/bin:$PATH"
@@ -214,7 +224,12 @@ if [ "$SKIP_BUILD" = "0" ]; then
       "-Pandroid.injected.signing.key.password=$KEY_PASS"
     )
   fi
-  ./android/gradlew -p android "$TASK" --console=plain "${GRADLE_ARGS[@]}"
+  if [ -n "$PREFAB_JAVA_TOOL_OPTIONS" ]; then
+    JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:+$JAVA_TOOL_OPTIONS }$PREFAB_JAVA_TOOL_OPTIONS" \
+      ./android/gradlew -p android "$TASK" --console=plain "${GRADLE_ARGS[@]}"
+  else
+    ./android/gradlew -p android "$TASK" --console=plain "${GRADLE_ARGS[@]}"
+  fi
 fi
 
 if [ "$BUILD_TYPE" = "aab" ]; then
