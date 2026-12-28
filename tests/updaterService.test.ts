@@ -169,6 +169,7 @@ const intentLauncher = jest.requireMock('expo-intent-launcher') as {
 };
 
 const APK_BYTES = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+const LONG_APK = new Uint8Array(100).map((_, index) => (index * 7 + 3) % 256);
 
 function manifest(overrides: Partial<OtaManifest> = {}): OtaManifest {
   return {
@@ -299,5 +300,44 @@ describe('updater service', () => {
 
     expect(mockFs.files.get('/cache/idif-update-1000018.apk')).toEqual(APK_BYTES);
     expect(mockFs.downloadCalls[0].headers.Range).toBe('bytes=4-');
+  });
+
+  it('keeps resuming past the retry cap when every request still adds bytes', async () => {
+    const longManifest = manifest({ md5: mockMd5(LONG_APK), size: LONG_APK.length });
+    // 8 requests of 13 bytes each: a link that drops every few MB used to
+    // exhaust the 6-attempt budget around 80% of the APK.
+    for (let index = 0; index < 8; index++) {
+      mockFs.downloadScripts.push({ data: LONG_APK, failAfter: 13 });
+    }
+    const progress: number[] = [];
+
+    await downloadAndInstall(longManifest, (fraction) => progress.push(fraction));
+
+    expect(mockFs.downloadCalls).toHaveLength(8);
+    expect(mockFs.downloadCalls[7].headers.Range).toBe('bytes=91-');
+    expect(mockFs.files.get('/cache/idif-update-1000018.apk')).toEqual(LONG_APK);
+    expect(progress[progress.length - 1]).toBe(1);
+  });
+
+  it('gives up after repeated requests that deliver no bytes', async () => {
+    jest.useFakeTimers();
+    try {
+      const longManifest = manifest({ md5: mockMd5(LONG_APK), size: LONG_APK.length });
+      for (let index = 0; index < 6; index++) {
+        mockFs.downloadScripts.push({ data: LONG_APK, failAfter: 0 });
+      }
+
+      const pending = downloadAndInstall(longManifest);
+      const rejection = expect(pending).rejects.toThrow(
+        'Could not download the update: socket reset',
+      );
+      await jest.advanceTimersByTimeAsync(20_000);
+      await rejection;
+
+      expect(mockFs.downloadCalls).toHaveLength(6);
+      expect(intentLauncher.startActivityAsync).not.toHaveBeenCalled();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

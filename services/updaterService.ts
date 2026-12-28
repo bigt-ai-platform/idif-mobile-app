@@ -55,10 +55,14 @@ const MANIFEST_RETRY_DELAY_MS = 600;
 
 /**
  * A 61 MB APK over a slow mobile link can legitimately take a long time.
- * True stalls are caught by native socket timeouts and retried with Range;
- * this is only an upper bound for the whole install download.
+ * True stalls are caught by native socket timeouts and retried with Range.
+ * For resumable downloads this bounds how long the update may go without
+ * adding a single byte: every range request that lands bytes restarts the
+ * clock. The whole-file fallback (manifest has no size) uses it as an overall
+ * cap.
  */
 export const UPDATE_DOWNLOAD_TIMEOUT_MS = 45 * 60_000;
+/** Consecutive range requests that add no bytes before the download gives up. */
 export const UPDATE_DOWNLOAD_MAX_ATTEMPTS = 6;
 
 const RETRY_DELAY_MS = 800;
@@ -165,6 +169,10 @@ function safeSize(file: File): number {
   }
 }
 
+function downloadTimedOut(): Error {
+  return new Error('Update download timed out. Check your connection and try again.');
+}
+
 function checksumMatches(file: File, manifest: OtaManifest): boolean {
   if (!manifest.md5) return true;
   try {
@@ -226,7 +234,7 @@ async function downloadRange(
 ): Promise<number> {
   const remaining = deadline - Date.now();
   if (remaining <= 0) {
-    throw new Error('Update download timed out. Check your connection and try again.');
+    throw downloadTimedOut();
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), remaining);
@@ -265,7 +273,7 @@ async function downloadWholeFile(
   const urls = downloadUrls(manifest);
   for (let attempt = 1; attempt <= UPDATE_DOWNLOAD_MAX_ATTEMPTS; attempt++) {
     if (Date.now() >= deadline) {
-      throw new Error('Update download timed out. Check your connection and try again.');
+      throw downloadTimedOut();
     }
     safeDelete(chunk);
     let expected = manifest.size && manifest.size > 0 ? manifest.size : 0;
@@ -304,7 +312,6 @@ async function downloadResumableApk(
   partial: File,
   chunk: File,
   expectedSize: number,
-  deadline: number,
   onProgress?: UpdateProgress,
 ): Promise<File> {
   // A previously finished APK can be reinstalled without downloading again.
@@ -329,17 +336,22 @@ async function downloadResumableApk(
   // One checksum-triggered full retry covers a server that ignored Range or
   // served a stale partial object.
   for (let restart = 0; restart < 2; restart++) {
-    let attempts = 0;
-    while (offset < expectedSize && attempts < UPDATE_DOWNLOAD_MAX_ATTEMPTS) {
-      attempts += 1;
-      if (Date.now() >= deadline) {
-        throw new Error('Update download timed out. Check your connection and try again.');
-      }
+    // Only consecutive zero-progress requests consume the retry budget. A link
+    // that drops or stalls every few MB still converges as long as each Range
+    // request moves the offset forward.
+    let failures = 0;
+    let deadline = Date.now() + UPDATE_DOWNLOAD_TIMEOUT_MS;
+
+    while (offset < expectedSize) {
+      if (Date.now() >= deadline) throw downloadTimedOut();
+      const startOffset = offset;
       safeDelete(chunk);
       let highestBytes = 0;
+      let received = 0;
+      let requestError: unknown = null;
       try {
         const chunkSize = await downloadRange(
-          urls[(attempts - 1) % urls.length],
+          urls[failures % urls.length],
           chunk,
           offset,
           deadline,
@@ -350,12 +362,10 @@ async function downloadResumableApk(
             );
           },
         );
-        const received = chunkSize > 0 ? chunkSize : highestBytes;
+        received = chunkSize > 0 ? chunkSize : highestBytes;
         if (received <= 0) {
-          lastError = new Error('The update server returned an empty response.');
-          continue;
-        }
-        if (offset > 0 && received === expectedSize) {
+          requestError = new Error('The update server returned an empty response.');
+        } else if (offset > 0 && received === expectedSize) {
           // The server ignored Range and sent the whole APK from byte 0.
           safeDelete(partial);
           appendChunk(partial, chunk);
@@ -364,14 +374,15 @@ async function downloadResumableApk(
           appendChunk(partial, chunk);
           offset += received;
           if (offset < expectedSize) {
-            lastError = new Error('The connection closed before the update finished downloading.');
+            requestError = new Error(
+              'The connection closed before the update finished downloading.',
+            );
           }
         } else {
-          lastError = new Error('The update server returned an unexpected download size.');
+          requestError = new Error('The update server returned an unexpected download size.');
         }
-        onProgress?.(Math.min(1, offset / expectedSize));
       } catch (error) {
-        lastError = error;
+        requestError = error;
         const salvaged = safeSize(chunk);
         if (salvaged > 0) {
           if (offset > 0 && salvaged === expectedSize) {
@@ -383,15 +394,23 @@ async function downloadResumableApk(
             offset += salvaged;
           }
         }
-        onProgress?.(Math.min(1, offset / expectedSize));
-        if (Date.now() >= deadline) break;
       } finally {
         safeDelete(chunk);
       }
-      if (offset < expectedSize) {
-        if (Date.now() >= deadline) break;
-        await sleep(Math.min(RETRY_DELAY_MS * attempts, MAX_RETRY_DELAY_MS));
+
+      if (requestError) lastError = requestError;
+      onProgress?.(Math.min(1, offset / expectedSize));
+
+      if (offset > startOffset) {
+        // Bytes landed: the connection works, just slowly or unstably.
+        failures = 0;
+        deadline = Date.now() + UPDATE_DOWNLOAD_TIMEOUT_MS;
+        continue;
       }
+      failures += 1;
+      if (Date.now() >= deadline) throw downloadTimedOut();
+      if (failures >= UPDATE_DOWNLOAD_MAX_ATTEMPTS) break;
+      await sleep(Math.min(RETRY_DELAY_MS * failures, MAX_RETRY_DELAY_MS));
     }
 
     if (offset >= expectedSize) {
@@ -406,10 +425,10 @@ async function downloadResumableApk(
       }
       throw lastError;
     }
-    if (Date.now() >= deadline) {
-      throw new Error('Update download timed out. Check your connection and try again.');
+    if (failures >= UPDATE_DOWNLOAD_MAX_ATTEMPTS) {
+      throw new Error(`Could not download the update: ${describeUpdateError(lastError)}`);
     }
-    break;
+    throw downloadTimedOut();
   }
 
   throw new Error(`Could not download the update: ${describeUpdateError(lastError)}`);
@@ -423,7 +442,7 @@ async function downloadApk(manifest: OtaManifest, onProgress?: UpdateProgress): 
   if (expectedSize === 0) {
     return downloadWholeFile(manifest, final, chunk, deadline, onProgress);
   }
-  return downloadResumableApk(manifest, final, partial, chunk, expectedSize, deadline, onProgress);
+  return downloadResumableApk(manifest, final, partial, chunk, expectedSize, onProgress);
 }
 
 /**
