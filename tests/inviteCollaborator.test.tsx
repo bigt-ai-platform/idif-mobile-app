@@ -22,6 +22,7 @@ jest.mock('expo-router', () => ({
     canGoBack: () => true,
   }),
   useLocalSearchParams: () => mockParams,
+  usePathname: () => '/projects/test',
 }));
 
 jest.mock('expo-clipboard', () => ({
@@ -147,7 +148,9 @@ describe('InviteCollaboratorScreen (live mode)', () => {
     fireEvent.press(screen.getByText('Send Invitation'));
 
     expect(mockAnchor).not.toHaveBeenCalled();
-    expect(mockPush).toHaveBeenCalledWith('/wallet-locked');
+    expect(mockPush).toHaveBeenCalledWith(
+      `/wallet-locked?returnTo=${encodeURIComponent('/projects/test')}`,
+    );
   });
 
   it('turns a backend rejection into an actionable message', async () => {
