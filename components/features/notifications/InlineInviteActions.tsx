@@ -1,6 +1,7 @@
 import { T } from '@/components/ui/T';
 import React, { useState } from "react";
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
+import { usePathname, useRouter } from "expo-router";
 import { useToast } from "@/hooks/useToast";
 import { chainService } from "@/services/chainService";
 import { useAuthStore } from "@/store/authStore";
@@ -26,11 +27,22 @@ export function InlineInviteActions({
   role,
   onHandled,
 }: InlineInviteActionsProps) {
+  const router = useRouter();
+  const pathname = usePathname();
   const toast = useToast();
   const [loading, setLoading] = useState(false);
   const [decision, setDecision] = useState<"accepted" | "declined" | null>(
     null,
   );
+
+  function goToWalletUnlock() {
+    // Return to the screen that owns this invite (join link or notifications)
+    // so the user can retry the accept once the key is unlocked.
+    const returnTo = pathname || "/profile/notifications";
+    router.push(
+      `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+    );
+  }
 
   async function respond(status: "accepted" | "declined") {
     if (!groupId) {
@@ -38,6 +50,10 @@ export function InlineInviteActions({
         "This invitation is missing its project id. Ask the owner to resend it.",
         "error",
       );
+      return;
+    }
+    if (useAuthStore.getState().walletLocked) {
+      goToWalletUnlock();
       return;
     }
     setLoading(true);
@@ -64,6 +80,10 @@ export function InlineInviteActions({
       );
       onHandled?.();
     } catch (err: any) {
+      if (err?.message === "WALLET_LOCKED") {
+        goToWalletUnlock();
+        return;
+      }
       toast.show(err?.message || "Failed to respond to invitation", "error");
     } finally {
       setLoading(false);

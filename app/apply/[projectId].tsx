@@ -1,7 +1,7 @@
 import { T } from '@/components/ui/T';
 import React, { useMemo, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +13,7 @@ import { chainService } from '@/services/chainService';
 /** Apply to join a project workspace (social.project-application). */
 export default function ProjectApplicationScreen(): React.JSX.Element {
   const router = useRouter();
+  const pathname = usePathname();
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
   const state = useIdifState();
   const activeDid = useAuthStore((s) => s.activeDid);
@@ -37,6 +38,13 @@ export default function ProjectApplicationScreen(): React.JSX.Element {
   async function submit() {
     if (!pitch.trim() || busy) return;
     const rateValue = Number(rate);
+    if (useAuthStore.getState().walletLocked) {
+      const returnTo = pathname || `/(tabs)/projects/${projectId ?? ''}`;
+      router.push(
+        `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+      );
+      return;
+    }
     setBusy(true);
     try {
       await chainService.anchor(
@@ -57,12 +65,17 @@ export default function ProjectApplicationScreen(): React.JSX.Element {
       toast.show('Application anchored to the project ledger.', 'success');
       router.back();
     } catch (error) {
+      if (error instanceof Error && error.message === 'WALLET_LOCKED') {
+        const returnTo = pathname || `/(tabs)/projects/${projectId ?? ''}`;
+        router.push(
+          `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+        );
+        return;
+      }
       toast.show(
-        error instanceof Error && error.message === 'WALLET_LOCKED'
-          ? 'Unlock your wallet to submit an application.'
-          : error instanceof Error
-            ? error.message
-            : 'Could not submit the application.',
+        error instanceof Error
+          ? error.message
+          : 'Could not submit the application.',
         'error',
       );
     } finally {

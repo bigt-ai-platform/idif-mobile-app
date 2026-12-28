@@ -7,7 +7,7 @@ import {
   Pressable,
   TouchableOpacity,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { usePathname, useRouter } from "expo-router";
 import { Plus, ChevronRight } from "lucide-react-native";
 import { Avatar } from "@/components/ui/Avatar";
 import { RoleBadge } from "@/components/ui/RoleBadge";
@@ -40,6 +40,7 @@ export function TeamTabContent({
   projectId = "",
 }: TeamTabContentProps): React.JSX.Element {
   const router = useRouter();
+  const pathname = usePathname();
   const { t } = useT();
   const state = useIdifState();
   const activeDid = useAuthStore((s) => s.activeDid);
@@ -128,6 +129,13 @@ export function TeamTabContent({
     status: "accepted" | "declined",
     pitch: string,
   ) {
+    if (useAuthStore.getState().walletLocked) {
+      const returnTo = pathname || "/(tabs)/projects";
+      router.push(
+        `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+      );
+      return;
+    }
     try {
       await chainService.anchor(
         "project-application",
@@ -146,12 +154,14 @@ export function TeamTabContent({
         "success",
       );
     } catch (error) {
-      toast.show(
-        error instanceof Error && error.message === "WALLET_LOCKED"
-          ? "Unlock your wallet to record this decision."
-          : "Could not record the application decision.",
-        "error",
-      );
+      if (error instanceof Error && error.message === "WALLET_LOCKED") {
+        const returnTo = pathname || "/(tabs)/projects";
+        router.push(
+          `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+        );
+        return;
+      }
+      toast.show("Could not record the application decision.", "error");
     }
   }
 
