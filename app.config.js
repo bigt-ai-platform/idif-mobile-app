@@ -60,6 +60,24 @@ module.exports = ({ config } = {}) => {
     blockedPermissions.push(INSTALL_PACKAGES);
   }
 
+  // The S3 APK is downloaded over mobile links, and older updaters abort after
+  // five minutes, so compress the native libraries in that APK. Play's AAB
+  // keeps the modern uncompressed layout.
+  const plugins = (root.plugins ?? []).map((plugin) => {
+    if (!Array.isArray(plugin) || plugin[0] !== 'expo-build-properties') return plugin;
+    const options = plugin[1] ?? {};
+    return [
+      plugin[0],
+      {
+        ...options,
+        android: {
+          ...(options.android ?? {}),
+          useLegacyPackaging: distribution === 'apk',
+        },
+      },
+    ];
+  });
+
   return {
     ...root,
     version,
@@ -69,6 +87,7 @@ module.exports = ({ config } = {}) => {
       permissions,
       blockedPermissions,
     },
+    plugins,
     extra: {
       ...(root.extra ?? {}),
       appEnv: process.env.EXPO_PUBLIC_APP_ENV || 'production',

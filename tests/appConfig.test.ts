@@ -7,8 +7,18 @@ const resolveConfig = require('../app.config.js') as (input: {
     permissions: string[];
     blockedPermissions: string[];
   };
+  plugins: unknown[];
   extra: { distribution: string };
 };
+
+function buildProperties(config: { plugins: unknown[] }) {
+  for (const plugin of config.plugins) {
+    if (Array.isArray(plugin) && plugin[0] === 'expo-build-properties') {
+      return (plugin[1] ?? {}) as { android?: { useLegacyPackaging?: boolean } };
+    }
+  }
+  return undefined;
+}
 
 const ENV_KEYS = [
   'EAS_BUILD_PROFILE',
@@ -43,6 +53,7 @@ describe('app.config.js build safety', () => {
       'android.permission.REQUEST_INSTALL_PACKAGES',
     );
     expect(config.extra.distribution).toBe('play');
+    expect(buildProperties(config)?.android?.useLegacyPackaging).toBe(false);
   });
 
   it('keeps REQUEST_INSTALL_PACKAGES for the S3 APK build', () => {
@@ -55,6 +66,7 @@ describe('app.config.js build safety', () => {
       'android.permission.REQUEST_INSTALL_PACKAGES',
     );
     expect(config.extra.distribution).toBe('apk');
+    expect(buildProperties(config)?.android?.useLegacyPackaging).toBe(true);
   });
 
   it('refuses a production build that is not live', () => {
