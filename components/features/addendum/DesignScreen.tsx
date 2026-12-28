@@ -16,7 +16,7 @@ import {
   Search,
 } from "lucide-react-native";
 import * as Clipboard from "expo-clipboard";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams, usePathname } from "expo-router";
 
 import {
   StatusBadge,
@@ -903,6 +903,8 @@ export function ProjectsScreen() {
 /*                                Tasks Screen                                */
 /* -------------------------------------------------------------------------- */
 export function TasksScreen() {
+  const router = useRouter();
+  const pathname = usePathname();
   const state = useIdifState();
   const activeDid = useAuthStore((s) => s.activeDid);
   const toast = useToast();
@@ -962,6 +964,13 @@ export function TasksScreen() {
 
   async function createTask() {
     if (!title.trim() || busy) return;
+    if (useAuthStore.getState().walletLocked) {
+      const returnTo = pathname || "/tasks";
+      router.push(
+        `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+      );
+      return;
+    }
     setBusy(true);
     try {
       const project = state.projects.find(
@@ -977,10 +986,15 @@ export function TasksScreen() {
       await refreshBoard();
       toast.show("Task anchored to the ledger.", "success");
     } catch (error) {
+      if (error instanceof Error && error.message === "WALLET_LOCKED") {
+        const returnTo = pathname || "/tasks";
+        router.push(
+          `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+        );
+        return;
+      }
       toast.show(
-        error instanceof Error && error.message === "WALLET_LOCKED"
-          ? "Unlock your wallet to create a task."
-          : "Could not create the task.",
+        "Could not create the task.",
         "error",
       );
     } finally {
@@ -994,10 +1008,15 @@ export function TasksScreen() {
       await refreshBoard();
       toast.show("Task marked done.", "success");
     } catch (error) {
+      if (error instanceof Error && error.message === "WALLET_LOCKED") {
+        const returnTo = pathname || "/tasks";
+        router.push(
+          `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+        );
+        return;
+      }
       toast.show(
-        error instanceof Error && error.message === "WALLET_LOCKED"
-          ? "Unlock your wallet to update the task."
-          : "Could not update the task.",
+        "Could not update the task.",
         "error",
       );
     }

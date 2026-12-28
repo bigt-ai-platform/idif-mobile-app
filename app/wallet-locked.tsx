@@ -144,6 +144,7 @@ export default function WalletLockedRoute() {
           "/wallet-keys",
           "/people",
           "/ip",
+          "/safety",
           "/proof",
           "/verify",
           "/join",

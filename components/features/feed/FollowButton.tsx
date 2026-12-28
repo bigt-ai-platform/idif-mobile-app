@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, Text } from "react-native";
+import { usePathname, useRouter } from "expo-router";
 import { useProfileStore } from "@/store/profileStore";
 import { useAuthStore } from "@/store/authStore";
 import { chainService } from "@/services/chainService";
@@ -12,6 +13,8 @@ interface FollowButtonProps {
 }
 
 export function FollowButton({ targetDid }: FollowButtonProps) {
+  const router = useRouter();
+  const pathname = usePathname();
   const activeDid = useAuthStore((s) => s.activeDid);
   const isFollowing = useProfileStore((s) => s.isFollowing(targetDid));
   const follow = useProfileStore((s) => s.follow);
@@ -32,6 +35,13 @@ export function FollowButton({ targetDid }: FollowButtonProps) {
       );
       return;
     }
+    if (isBackendLive && useAuthStore.getState().walletLocked) {
+      const returnTo = pathname || "/profile";
+      router.push(
+        `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+      );
+      return;
+    }
     const next = !isFollowing;
     // Optimistic local update keeps the UI responsive; live mode anchors a
     // social.follow record so the server-side home timeline can use it.
@@ -49,10 +59,15 @@ export function FollowButton({ targetDid }: FollowButtonProps) {
     } catch (error) {
       if (next) unfollow(targetDid);
       else follow(targetDid);
+      if (error instanceof Error && error.message === "WALLET_LOCKED") {
+        const returnTo = pathname || "/profile";
+        router.push(
+          `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+        );
+        return;
+      }
       toast.show(
-        error instanceof Error && error.message === "WALLET_LOCKED"
-          ? "Unlock your wallet to save this follow on-chain."
-          : "Could not update the follow on-chain.",
+        "Could not update the follow on-chain.",
         "error",
       );
     } finally {

@@ -5,6 +5,7 @@
 
 import React, { forwardRef, useCallback } from 'react';
 import { View, Text } from 'react-native';
+import { usePathname, useRouter } from 'expo-router';
 import {
   BottomSheetModal,
   BottomSheetView,
@@ -17,6 +18,7 @@ import { Button } from '@/components/ui/Button';
 import { useT } from '@/hooks/useT';
 import { useToast } from '@/hooks/useToast';
 import { useBlockedStore } from '@/store/blockedStore';
+import { useAuthStore } from '@/store/authStore';
 import { chainService } from '@/services/chainService';
 import { isBackendLive } from '@/services/backend/config';
 import { isValidDidKey } from '@/services/backend/did';
@@ -30,6 +32,8 @@ interface BlockConfirmSheetProps {
 
 export const BlockConfirmSheet = forwardRef<BottomSheetModal, BlockConfirmSheetProps>(
   function BlockConfirmSheet({ did, displayName, onBlocked, onCancel }, ref) {
+    const router = useRouter();
+    const pathname = usePathname();
     const { t } = useT();
     const toast = useToast();
     const block = useBlockedStore((s) => s.block);
@@ -47,6 +51,14 @@ export const BlockConfirmSheet = forwardRef<BottomSheetModal, BlockConfirmSheetP
     );
 
     const handleConfirmBlock = async () => {
+      if (isBackendLive && useAuthStore.getState().walletLocked) {
+        const returnTo = pathname || '/safety/blocked';
+        if (ref && 'current' in ref && ref.current) ref.current.dismiss();
+        router.push(
+          `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+        );
+        return;
+      }
       block(did);
       if (isBackendLive) {
         if (!isValidDidKey(did)) {
@@ -56,10 +68,16 @@ export const BlockConfirmSheet = forwardRef<BottomSheetModal, BlockConfirmSheetP
             await chainService.anchor('block', { targetDid: did }, { to: did });
           } catch (error) {
             useBlockedStore.getState().unblock(did);
+            if (error instanceof Error && error.message === 'WALLET_LOCKED') {
+              const returnTo = pathname || '/safety/blocked';
+              if (ref && 'current' in ref && ref.current) ref.current.dismiss();
+              router.push(
+                `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+              );
+              return;
+            }
             toast.show(
-              error instanceof Error && error.message === 'WALLET_LOCKED'
-                ? 'Unlock your wallet to block on-chain.'
-                : 'Could not record the block on-chain.',
+              'Could not record the block on-chain.',
               'error',
             );
             return;

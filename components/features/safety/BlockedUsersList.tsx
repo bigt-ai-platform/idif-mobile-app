@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { View, Text, FlatList, TouchableOpacity } from 'react-native';
+import { usePathname, useRouter } from 'expo-router';
 import { UserX, Shield } from 'lucide-react-native';
 import { useT } from '@/hooks/useT';
 import { useToast } from '@/hooks/useToast';
@@ -14,6 +15,8 @@ import { isBackendLive } from '@/services/backend/config';
 import { isValidDidKey } from '@/services/backend/did';
 
 export function BlockedUsersList() {
+  const router = useRouter();
+  const pathname = usePathname();
   const { t } = useT();
   const toast = useToast();
   const { blockedDids, unblock } = useBlockedStore();
@@ -25,10 +28,15 @@ export function BlockedUsersList() {
         await chainService.anchor('unblock', { targetDid: did }, { to: did });
       } catch (error) {
         useBlockedStore.getState().block(did);
+        if (error instanceof Error && error.message === 'WALLET_LOCKED') {
+          const returnTo = pathname || '/safety/blocked';
+          router.push(
+            `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+          );
+          return;
+        }
         toast.show(
-          error instanceof Error && error.message === 'WALLET_LOCKED'
-            ? 'Unlock your wallet to unblock on-chain.'
-            : 'Could not record the unblock on-chain.',
+          'Could not record the unblock on-chain.',
           'error',
         );
       }

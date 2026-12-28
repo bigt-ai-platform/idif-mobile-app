@@ -11,7 +11,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, usePathname } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { ChevronLeft } from 'lucide-react-native';
 import { RoleBadge } from '@/components/ui/RoleBadge';
@@ -66,6 +66,7 @@ export default function InviteCollaboratorScreen({
   inviteCode,
 }: InviteCollaboratorScreenProps = {}): React.JSX.Element {
   const router = useRouter();
+  const pathname = usePathname();
   const toast = useToast();
   const params = useLocalSearchParams<{
     returnTo?: string;
@@ -158,8 +159,10 @@ export default function InviteCollaboratorScreen({
       return;
     }
     if (useAuthStore.getState().walletLocked) {
-      toast.show('Unlock your wallet to send an invitation.', 'info');
-      router.push('/wallet-locked' as never);
+      const returnTo = pathname || '/profile';
+      router.push(
+        `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+      );
       return;
     }
 
@@ -184,6 +187,13 @@ export default function InviteCollaboratorScreen({
       );
       handleBack();
     } catch (e) {
+      if (e instanceof Error && e.message === 'WALLET_LOCKED') {
+        const returnTo = pathname || '/profile';
+        router.push(
+          `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+        );
+        return;
+      }
       toast.show(describeInviteError(e), 'error');
     } finally {
       setBusy(false);

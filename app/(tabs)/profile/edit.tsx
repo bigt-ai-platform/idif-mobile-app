@@ -1,6 +1,7 @@
 import { T } from '@/components/ui/T';
 import React, { useState } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
+import { usePathname, useRouter } from 'expo-router';
 import { Screen } from '@/components/ui/Screen';
 import { Header } from '@/components/ui/Header';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +17,8 @@ import type { Role } from '@/types/user';
  * this anchors a newer one that the feed profile projection uses.
  */
 export default function EditProfileScreen(): React.JSX.Element {
+  const router = useRouter();
+  const pathname = usePathname();
   const user = useAuthStore((s) => s.user);
   const activeDid = useAuthStore((s) => s.activeDid);
   const setRole = useAuthStore((s) => s.setRole);
@@ -32,6 +35,13 @@ export default function EditProfileScreen(): React.JSX.Element {
 
   async function save() {
     if (!name.trim() || busy) return;
+    if (useAuthStore.getState().walletLocked) {
+      const returnTo = pathname || '/profile/edit';
+      router.push(
+        `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+      );
+      return;
+    }
     setBusy(true);
     try {
       await chainService.anchor(
@@ -66,12 +76,17 @@ export default function EditProfileScreen(): React.JSX.Element {
       }));
       toast.show('Profile anchored to the ledger.', 'success');
     } catch (error) {
+      if (error instanceof Error && error.message === 'WALLET_LOCKED') {
+        const returnTo = pathname || '/profile/edit';
+        router.push(
+          `/wallet-locked?returnTo=${encodeURIComponent(returnTo)}` as never,
+        );
+        return;
+      }
       toast.show(
-        error instanceof Error && error.message === 'WALLET_LOCKED'
-          ? 'Unlock your wallet to update your profile.'
-          : error instanceof Error
-            ? error.message
-            : 'Could not update the profile.',
+        error instanceof Error
+          ? error.message
+          : 'Could not update the profile.',
         'error',
       );
     } finally {
