@@ -1,5 +1,5 @@
 import { T } from '@/components/ui/T';
-import React, { useState, useMemo, useRef } from "react";
+import React, { useState, useMemo, useRef, useEffect } from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -22,6 +22,7 @@ import { KycLock } from "@/components/features/identity";
 import { RiskAckSheet } from "@/components/features/legal/RiskAckSheet";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useNow } from "@/hooks/useNow";
+import { useCampaignWizardStore } from "@/store/campaignWizardStore";
 
 const STEPS = [
   { id: 1, label: "Basics" },
@@ -55,22 +56,57 @@ export default function CreateCampaignScreen(): React.JSX.Element {
   const sheetRef = useRef<BottomSheetModal>(null);
   const riskSheetRef = useRef<BottomSheetModal>(null);
   const riskAcknowledged = useSettingsStore((s) => s.riskAcknowledged);
-  const [step, setStep] = useState<Step>(1);
-  const [projectId, setProjectId] = useState(myProjects[0]?.id || "");
-  // Fall back to the first project without a state-sync effect.
-  const activeProjectId = projectId || myProjects[0]?.id || "";
 
-  const [title, setTitle] = useState("");
-  const [model, setModel] = useState<CampaignModel>("reward");
-  const [goal, setGoal] = useState<number>(20000);
-  const [days, setDays] = useState<number>(30);
-  const [address, setAddress] = useState(activeDid);
-  const [story, setStory] = useState("");
-  const [coverUrl, setCoverUrl] = useState("");
-  const [milestones, setMilestones] = useState<
-    Array<{ title: string; amount: number }>
-  >([]);
+  const draft = useCampaignWizardStore((s) => s.draft);
+  const wizardHydrated = useCampaignWizardStore((s) => s.hydrated);
+  const pendingConfirm = useCampaignWizardStore((s) => s.pendingConfirm);
+  const updateWizard = useCampaignWizardStore((s) => s.updateDraft);
+  const setWizardStep = useCampaignWizardStore((s) => s.setStep);
+  const markPendingConfirm = useCampaignWizardStore((s) => s.markPendingConfirm);
+  const clearWizard = useCampaignWizardStore((s) => s.clearDraft);
+
+  const step = draft.step;
+  // Fall back to the first project without a state-sync effect.
+  const activeProjectId = draft.projectId || myProjects[0]?.id || "";
+  const title = draft.title;
+  const model = draft.model;
+  const goal = draft.goal;
+  const days = draft.days;
+  const address = draft.address || activeDid || "";
+  const story = draft.story;
+  const coverUrl = draft.coverUrl;
+  const milestones = draft.milestones;
+
+  const setStep = (next: Step) => setWizardStep(next);
+  const setProjectId = (projectId: string) => updateWizard({ projectId });
+  const setTitle = (value: string) => updateWizard({ title: value });
+  const setModel = (value: CampaignModel) => updateWizard({ model: value });
+  const setGoal = (value: number) => updateWizard({ goal: value });
+  const setDays = (value: number) => updateWizard({ days: value });
+  const setAddress = (value: string) => updateWizard({ address: value });
+  const setStory = (value: string) => updateWizard({ story: value });
+  const setCoverUrl = (value: string) => updateWizard({ coverUrl: value });
+  const setMilestones = (value: Array<{ title: string; amount: number }>) =>
+    updateWizard({ milestones: value });
   const [loading, setLoading] = useState(false);
+
+  // After wallet unlock the screen is remounted; reopen the confirmation sheet
+  // for the saved draft instead of making the user redo the four steps.
+  const resumedRef = useRef(false);
+  useEffect(() => {
+    if (!wizardHydrated || resumedRef.current) return;
+    if (!pendingConfirm || walletLocked) return;
+    resumedRef.current = true;
+    const timer = setTimeout(() => {
+      markPendingConfirm(false);
+      if (useSettingsStore.getState().riskAcknowledged) {
+        sheetRef.current?.present();
+      } else {
+        riskSheetRef.current?.present();
+      }
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [wizardHydrated, pendingConfirm, walletLocked, markPendingConfirm]);
 
   const isEquity = model === "public-equity" || model === "private-equity";
   const milestonesTotal = milestones.reduce((s, m) => s + m.amount, 0);
@@ -126,9 +162,15 @@ export default function CreateCampaignScreen(): React.JSX.Element {
     else router.back();
   };
 
+  const handleCancel = () => {
+    clearWizard();
+    router.push("/(tabs)/funding");
+  };
+
   const handleConfirmCreate = async () => {
     if (walletLocked) {
       sheetRef.current?.dismiss();
+      markPendingConfirm(true);
       router.push("/wallet-locked?returnTo=/funding/create");
       return;
     }
@@ -149,17 +191,19 @@ export default function CreateCampaignScreen(): React.JSX.Element {
           termsCid: `cid:terms-${Date.now().toString(36)}`,
           story: story.trim(),
           coverUrl: coverUrl.trim() || undefined,
-          receiveAddress: address.trim(),
+          receiveAddress: (draft.address || activeDid || "").trim(),
           milestones,
         },
         activeDid,
       );
       sheetRef.current?.dismiss();
+      clearWizard();
       toast.show("Campaign published to the ledger.", "success");
       router.replace("/(tabs)/funding");
     } catch (e) {
       if (e instanceof Error && e.message === "WALLET_LOCKED") {
         sheetRef.current?.dismiss();
+        markPendingConfirm(true);
         router.push("/wallet-locked?returnTo=/funding/create");
         return;
       }
@@ -185,7 +229,7 @@ export default function CreateCampaignScreen(): React.JSX.Element {
         </Pressable>
         <Text className="text-sm font-semibold text-stone-200"><T k="auto.aaf9a8a4e7">{"New campaign"}</T></Text>
         <Pressable
-          onPress={() => router.push("/(tabs)/funding")}
+          onPress={handleCancel}
           accessibilityRole="button"
           accessibilityLabel="Cancel"
           hitSlop={10}

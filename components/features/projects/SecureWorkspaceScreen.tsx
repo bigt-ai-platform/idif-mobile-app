@@ -134,11 +134,16 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
   useEffect(() => {
     pendingNotesRef.current = [];
     if (!isBackendLive || !projectId) return;
-    void loadMessages();
+    const initialTimer = setTimeout(() => {
+      void loadMessages();
+    }, 0);
     const interval = setInterval(() => {
       void loadMessages();
     }, 8000);
-    return () => clearInterval(interval);
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
   }, [projectId, loadMessages]);
 
   useFocusEffect(

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import { useT } from '@/hooks/useT';
 import { UPDATER_ENABLED } from '@/constants/config';
 import {
@@ -21,6 +21,9 @@ export interface AppUpdateState {
   check: (manual?: boolean) => Promise<void>;
   install: (manifest: OtaManifest) => Promise<void>;
 }
+
+/** Version already surfaced by the silent check in this app session. */
+let promptedVersionCode: number | null = null;
 
 export function useAppUpdate(): AppUpdateState {
   const { t } = useT();
@@ -59,6 +62,8 @@ export function useAppUpdate(): AppUpdateState {
       setChecking(false);
       if (!manual) {
         if (result.status === 'available') {
+          if (promptedVersionCode === result.manifest.versionCode) return;
+          promptedVersionCode = result.manifest.versionCode;
           Alert.alert(
             t('updates.availableTitle', 'Update available'),
             t('updates.availableBody', 'Version {{version}} is available. Install it now?', {
@@ -112,14 +117,33 @@ export function useAppUpdate(): AppUpdateState {
 /** Silent check after first paint; prompts only when a newer APK exists. */
 export function useAutoUpdatePrompt(enabled: boolean): void {
   const { check } = useAppUpdate();
-  const started = useRef(false);
+  const checkRef = useRef(check);
+  checkRef.current = check;
 
   useEffect(() => {
-    if (!enabled || !UPDATER_ENABLED || started.current || Platform.OS !== 'android') return;
+    if (!enabled || !UPDATER_ENABLED || Platform.OS !== 'android') return;
     // Dev builds point at a dev Metro bundle and must not nag about APKs.
     if (__DEV__ && process.env.EXPO_PUBLIC_UPDATE_CHECK !== '1') return;
-    started.current = true;
-    const timer = setTimeout(() => void check(false), 5000);
-    return () => clearTimeout(timer);
-  }, [enabled, check]);
+    let active = true;
+    let resumeTimer: ReturnType<typeof setTimeout> | null = null;
+    const run = () => {
+      if (active) void checkRef.current(false);
+    };
+    // Check shortly after sign-in, while the app stays open, and whenever it
+    // returns to the foreground so a freshly published APK is offered promptly.
+    const firstTimer = setTimeout(run, 5000);
+    const interval = setInterval(run, 15 * 60 * 1000);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      if (resumeTimer) clearTimeout(resumeTimer);
+      resumeTimer = setTimeout(run, 2500);
+    });
+    return () => {
+      active = false;
+      clearTimeout(firstTimer);
+      clearInterval(interval);
+      if (resumeTimer) clearTimeout(resumeTimer);
+      subscription.remove();
+    };
+  }, [enabled]);
 }
