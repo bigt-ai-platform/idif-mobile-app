@@ -22,8 +22,11 @@ import { SubmitMilestoneSheet } from "@/components/features/funding/SubmitMilest
 import { EvidenceModal } from "@/components/features/funding/EvidenceModal";
 import { shortenHash } from "@/utils/format";
 import { useT } from "@/hooks/useT";
+import { useToast } from "@/hooks";
 import { EQUITY_CAMPAIGNS_ENABLED, PUBLIC_APP_URL } from "@/constants/config";
 import { useLedgerStore } from "@/store/ledgerStore";
+import { useWalletStore } from "@/store/walletStore";
+import { ethereumAddressFromWallet } from "@/lib/wallet/ethereum";
 
 export default function CampaignDetailScreen(): React.JSX.Element {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -31,7 +34,11 @@ export default function CampaignDetailScreen(): React.JSX.Element {
   const { t } = useT();
   const state = useIdifState();
   const activeDid = useAuthStore((s) => s.activeDid);
+  const walletLocked = useAuthStore((s) => s.walletLocked);
+  const walletAddress = useWalletStore((s) => s.address);
+  const walletFile = useWalletStore((s) => s.wallet);
   const syncState = useLedgerStore((s) => s.syncState);
+  const toast = useToast();
 
   const [checking, setChecking] = useState(false);
   const [equityBusy, setEquityBusy] = useState(false);
@@ -40,6 +47,7 @@ export default function CampaignDetailScreen(): React.JSX.Element {
   const [activeEvidenceCid, setActiveEvidenceCid] = useState<string | null>(
     null,
   );
+  const [savingPayout, setSavingPayout] = useState(false);
 
   const campaign = state.campaigns.find((c) => c.id === id);
   const isCreator = campaign?.creatorDid === activeDid;
@@ -83,6 +91,50 @@ export default function CampaignDetailScreen(): React.JSX.Element {
       );
     } finally {
       setEquityBusy(false);
+    }
+  };
+
+  const handleSavePayoutAddresses = async () => {
+    if (!campaign || savingPayout) return;
+    if (walletLocked) {
+      router.push(`/wallet-locked?returnTo=/funding/campaign/${campaign.id}`);
+      return;
+    }
+    const eth = ethereumAddressFromWallet(walletFile);
+    const big = walletAddress || activeDid;
+    if (!big && !eth) {
+      toast.show(
+        t(
+          "funding.payoutAddressesUnavailable",
+          "Unlock a wallet with a BIG or Ethereum key to save payout addresses.",
+        ),
+        "error",
+      );
+      return;
+    }
+    setSavingPayout(true);
+    try {
+      await campaignService.setPaymentAddresses(
+        {
+          campaignId: campaign.id,
+          receiveAddress: campaign.receiveAddress ? undefined : big || undefined,
+          receiveEthAddress: campaign.receiveEthAddress ? undefined : eth || undefined,
+        },
+        activeDid,
+      );
+      toast.show(
+        t("funding.payoutAddressesSaved", "Payout addresses saved."),
+        "success",
+      );
+    } catch (error) {
+      toast.show(
+        error instanceof Error
+          ? error.message
+          : t("funding.payoutAddressesFailed", "Could not save payout addresses."),
+        "error",
+      );
+    } finally {
+      setSavingPayout(false);
     }
   };
 
@@ -322,6 +374,32 @@ export default function CampaignDetailScreen(): React.JSX.Element {
             value={campaign.receiveEthAddress}
             truncateLength={8}
           />
+        ) : null}
+
+        {isCreator && (!campaign.receiveAddress || !campaign.receiveEthAddress) ? (
+          <View className="mb-3 mt-2 p-3 rounded-xl bg-amber-950/30 border border-amber-600/40">
+            <Text className="text-xs font-semibold text-primary/90 mb-1">
+              <T k="funding.payoutAddressesMissing">{"Payout addresses missing"}</T>
+            </Text>
+            <Text className="text-[11px] text-stone-400 mb-2">
+              <T k="funding.payoutAddressesDesc">
+                {"Add your wallet's BIG and Ethereum addresses so backers can pay you with BIG, ETH, or card."}
+              </T>
+            </Text>
+            <TouchableOpacity
+              onPress={() => void handleSavePayoutAddresses()}
+              disabled={savingPayout}
+              className="self-start bg-amber-500 px-3 py-2 rounded-lg min-h-[36px] justify-center"
+            >
+              <Text className="text-xs font-bold text-stone-950">
+                {savingPayout
+                  ? t("funding.savingPayoutAddresses", "Saving…")
+                  : walletLocked
+                    ? t("funding.unlockToAddPayoutAddresses", "Unlock wallet to add")
+                    : t("funding.addPayoutAddresses", "Add payout addresses")}
+              </Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
 
         {/* Sections: About, Milestones, Updates, Supporters */}

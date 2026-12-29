@@ -265,7 +265,15 @@
     "openEthWalletFailed": "No Ethereum wallet app answered. Copy the address and send ETH manually.",
     "payTitle": "Pay with BIG, ETH, or card",
     "paySubtitle": "Choose a payment method. Every pledge counts toward the campaign's BIG total.",
-    "directCreatorPayment": "direct creator payment"
+    "directCreatorPayment": "direct creator payment",
+    "payoutAddressesMissing": "Payout addresses missing",
+    "payoutAddressesDesc": "Add your wallet's BIG and Ethereum addresses so backers can pay you with BIG, ETH, or card.",
+    "payoutAddressesUnavailable": "Unlock a wallet with a BIG or Ethereum key to save payout addresses.",
+    "payoutAddressesSaved": "Payout addresses saved.",
+    "payoutAddressesFailed": "Could not save payout addresses.",
+    "savingPayoutAddresses": "Saving…",
+    "unlockToAddPayoutAddresses": "Unlock wallet to add",
+    "addPayoutAddresses": "Add payout addresses"
   },
   "feed": {
     "forYou": "Para você",

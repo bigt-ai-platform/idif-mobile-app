@@ -2218,6 +2218,28 @@ maybe('a verified Stripe card pledge settles the campaign and a refund reverses 
   assert.equal(detail?.pledges[0]?.txRef, intent.txRef);
   assert.equal((await store!.stripePledgeIntent(intent.id))?.status, 'paid');
 
+  // Only the owner can repair payout addresses; existing saved values survive
+  // an explicit update with new addresses.
+  assert.equal(
+    await store!.setCampaignPaymentAddresses(campaignId, backer.did, {
+      receiveAddress: 'BIG1Backer',
+    }),
+    false,
+  );
+  assert.equal(
+    await store!.setCampaignPaymentAddresses(campaignId, owner.did, {
+      receiveAddress: 'BIG1RepairedOwner',
+      receiveEthAddress: '0x1111111111111111111111111111111111111111',
+    }),
+    true,
+  );
+  const repaired = await store!.campaignDetail(campaignId, owner.did);
+  assert.equal(repaired?.campaign.receiveAddress, 'BIG1RepairedOwner');
+  assert.equal(
+    repaired?.campaign.receiveEthAddress,
+    '0x1111111111111111111111111111111111111111',
+  );
+
   const reversed = await store!.reverseStripePledge(intent.id, 'refunded');
   assert.equal(reversed.reversed, true);
   const afterRefund = await store!.campaignDetail(campaignId, owner.did);

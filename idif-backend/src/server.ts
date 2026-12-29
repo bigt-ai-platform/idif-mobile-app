@@ -1536,6 +1536,54 @@ export function buildServer(store: IdifStore) {
     return detail;
   });
 
+  /**
+   * Campaign owner sets or repairs the payout addresses shown to backers.
+   * Used for BIG and ETH pledges, including campaigns created before the
+   * addresses were persisted.
+   */
+  app.post<{
+    Params: { id: string };
+    Body?: { receiveAddress?: string; receiveEthAddress?: string };
+  }>('/campaigns/:id/payment-addresses', async (request, reply) => {
+    const ownerDid = bearerDid(request.headers);
+    if (!ownerDid) return reply.code(401).send({ error: 'authentication required' });
+    const campaignId = request.params.id;
+    if (!/^[0-9a-zA-Z_-]{1,128}$/.test(campaignId)) {
+      return reply.code(400).send({ error: 'invalid campaign id' });
+    }
+    const receiveAddress =
+      typeof request.body?.receiveAddress === 'string' ? request.body.receiveAddress.trim() : '';
+    const receiveEthAddress =
+      typeof request.body?.receiveEthAddress === 'string'
+        ? request.body.receiveEthAddress.trim()
+        : '';
+    if (!receiveAddress && !receiveEthAddress) {
+      return reply.code(400).send({ error: 'receiveAddress or receiveEthAddress is required' });
+    }
+    if (receiveAddress && receiveAddress.length > 256) {
+      return reply.code(400).send({ error: 'invalid receiveAddress' });
+    }
+    if (receiveEthAddress && !/^0x[0-9a-fA-F]{40}$/.test(receiveEthAddress)) {
+      return reply.code(400).send({ error: 'invalid receiveEthAddress' });
+    }
+    const detail = await store.campaignDetail(campaignId, ownerDid);
+    if (!detail) return reply.code(404).send({ error: 'campaign not found' });
+    if (detail.campaign.owner !== ownerDid) {
+      return reply.code(403).send({ error: 'only the campaign owner may update payout addresses' });
+    }
+    const updated = await store.setCampaignPaymentAddresses(campaignId, ownerDid, {
+      receiveAddress: receiveAddress || null,
+      receiveEthAddress: receiveEthAddress || null,
+    });
+    if (!updated) return reply.code(409).send({ error: 'campaign was not updated' });
+    const fresh = await store.campaignDetail(campaignId, ownerDid);
+    return {
+      ok: true,
+      receiveAddress: fresh?.campaign.receiveAddress ?? null,
+      receiveEthAddress: fresh?.campaign.receiveEthAddress ?? null,
+    };
+  });
+
   app.get('/pledges', async (request, reply) => {
     const viewer = bearerDid(request.headers);
     if (!viewer) return reply.code(401).send({ error: 'authentication required' });

@@ -2339,6 +2339,32 @@ export class IdifStore {
     return res.rows.map(campaignRow);
   }
 
+  /**
+   * Let the campaign owner add or repair the off-chain payout addresses used
+   * by the BIG/ETH pledge sheet (for campaigns created before the addresses
+   * were recorded on-chain). Existing values are preserved when omitted.
+   */
+  async setCampaignPaymentAddresses(
+    campaignId: string,
+    ownerDid: string,
+    patch: { receiveAddress?: string | null; receiveEthAddress?: string | null },
+  ): Promise<boolean> {
+    const res = await this.pool.query(
+      `UPDATE campaigns
+          SET receive_address=COALESCE($3, receive_address),
+              receive_eth_address=COALESCE($4, receive_eth_address)
+        WHERE campaign_id=$1 AND owner_did=$2
+      RETURNING campaign_id`,
+      [
+        campaignId,
+        ownerDid,
+        patch.receiveAddress?.trim() || null,
+        patch.receiveEthAddress?.trim() || null,
+      ],
+    );
+    return (res.rowCount ?? 0) > 0;
+  }
+
   async campaignDetail(campaignId: string, viewerDid?: string) {
     const campaign = await this.pool.query(
       `SELECT c.campaign_id, c.owner_did, c.group_id, c.title, c.campaign_model, c.goal, c.currency,

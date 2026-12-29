@@ -621,6 +621,21 @@ export function getStripePledgeIntent(
   );
 }
 
+/** Owner repair of the BIG/ETH payout addresses shown on a campaign. */
+export function setCampaignPaymentAddresses(
+  campaignId: string,
+  input: { receiveAddress?: string; receiveEthAddress?: string },
+): Promise<{
+  ok: boolean;
+  receiveAddress: string | null;
+  receiveEthAddress: string | null;
+}> {
+  return request('idif', `/campaigns/${encodeURIComponent(campaignId)}/payment-addresses`, {
+    method: 'POST',
+    body: input,
+  });
+}
+
 export async function createCampaign(input: {
   campaignId?: string;
   title: string;

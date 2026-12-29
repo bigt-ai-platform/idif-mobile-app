@@ -9,6 +9,7 @@ import {
   createStripePledgeIntent as createStripeIntentApi,
   getFundingPaymentConfig,
   getStripePledgeIntent as getStripeIntentApi,
+  setCampaignPaymentAddresses as setCampaignPaymentAddressesApi,
   pledgeCampaign as pledgeLiveCampaign,
   postCampaignUpdate as postLiveCampaignUpdate,
   submitCampaignMilestone as submitLiveMilestone,
@@ -438,6 +439,50 @@ export const campaignService = {
   /** Live: read the campaign's projected backers/milestones for a detail view. */
   async getLiveDetail(campaignId: string) {
     return getLiveCampaign(campaignId);
+  },
+
+  /**
+   * Save the campaign owner's BIG/ETH payout addresses. New campaigns record
+   * these on-chain; this repairs campaigns created before they were persisted.
+   */
+  async setPaymentAddresses(
+    data: {
+      campaignId: string;
+      receiveAddress?: string;
+      receiveEthAddress?: string;
+    },
+    fromDid: string,
+  ): Promise<{ ok: boolean; receiveAddress: string | null; receiveEthAddress: string | null }> {
+    if (isBackendLive) {
+      const result = await setCampaignPaymentAddressesApi(data.campaignId, {
+        ...(data.receiveAddress ? { receiveAddress: data.receiveAddress } : {}),
+        ...(data.receiveEthAddress ? { receiveEthAddress: data.receiveEthAddress } : {}),
+      });
+      await syncBackendState(fromDid).catch((error) =>
+        console.warn('backend sync failed', error),
+      );
+      return result;
+    }
+    const record = useLedgerStore
+      .getState()
+      .records.find(
+        (r): r is SignedRecord<'campaign'> =>
+          r.type === 'campaign' && r.to === data.campaignId,
+      );
+    if (record) {
+      const receiveAddress = data.receiveAddress ?? record.payload.receiveAddress ?? null;
+      const receiveEthAddress =
+        data.receiveEthAddress ?? record.payload.receiveEthAddress ?? null;
+      useLedgerStore.getState().update(record.txid, {
+        payload: {
+          ...record.payload,
+          ...(receiveAddress ? { receiveAddress } : {}),
+          ...(receiveEthAddress ? { receiveEthAddress } : {}),
+        },
+      });
+      return { ok: true, receiveAddress, receiveEthAddress };
+    }
+    return { ok: false, receiveAddress: null, receiveEthAddress: null };
   },
 
   /** Payment methods and USD/ETH pricing for the pledge sheet. */
