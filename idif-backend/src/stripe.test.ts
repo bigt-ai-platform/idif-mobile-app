@@ -9,8 +9,10 @@ import {
 } from './stripe.ts';
 import {
   centsForBig,
+  cnyCentsForUsdCents,
   ethAmountForBig,
   ethAmountForUsd,
+  parseCnyPerUsdSpot,
   parseEthUsdSpot,
   USD_PER_BIG,
   usdForBig,
@@ -145,11 +147,14 @@ test('resolves Stripe configuration defaults from the environment', () => {
 });
 
 test('converts BIG pledges to USD cents and ETH quotes', () => {
-  assert.equal(USD_PER_BIG, 0.5);
-  assert.equal(usdForBig(100), 50);
-  assert.equal(centsForBig(100), 5000);
+  assert.equal(USD_PER_BIG, 0.01);
+  assert.equal(usdForBig(100), 1);
+  assert.equal(centsForBig(100), 100);
+  assert.equal(cnyCentsForUsdCents(100, 7.2), 720);
   assert.equal(ethAmountForUsd(50, 3000), '0.016667');
-  assert.equal(ethAmountForBig(100, 3000), '0.016667');
+  assert.equal(ethAmountForBig(100, 3000), '0.000334');
   assert.equal(parseEthUsdSpot({ data: { amount: '3123.45' } }), 3123.45);
   assert.equal(parseEthUsdSpot({ data: { amount: 'nope' } }), null);
+  assert.equal(parseCnyPerUsdSpot({ rates: { CNY: 7.12 } }), 7.12);
+  assert.equal(parseCnyPerUsdSpot({ rates: { CNY: 'nope' } }), null);
 });

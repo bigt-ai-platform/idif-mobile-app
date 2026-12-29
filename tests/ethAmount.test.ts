@@ -1,5 +1,6 @@
 import {
   centsForBig,
+  cnyCentsForUsdCents,
   ethAmountForBig,
   ethAmountForUsd,
   ethereumPaymentUri,
@@ -10,8 +11,10 @@ import {
 
 describe('ETH and card amount helpers', () => {
   it('converts a BIG pledge to USD and cents', () => {
-    expect(usdForBig(100)).toBe(50);
-    expect(centsForBig(100)).toBe(5000);
+    expect(usdForBig(100)).toBe(1);
+    expect(centsForBig(100)).toBe(100);
+    expect(cnyCentsForUsdCents(100, 7.2)).toBe(720);
+    expect(cnyCentsForUsdCents(0, 7.2)).toBe(0);
     expect(usdForBig(0)).toBe(0);
   });
 
@@ -23,7 +26,7 @@ describe('ETH and card amount helpers', () => {
 
   it('quotes ETH rounded up to 6 decimals', () => {
     expect(ethAmountForUsd(50, 3000)).toBe('0.016667');
-    expect(ethAmountForBig(100, 3000)).toBe('0.016667');
+    expect(ethAmountForBig(100, 3000)).toBe('0.000334');
     expect(ethAmountForUsd(3000, 3000)).toBe('1');
     expect(ethAmountForUsd(0, 3000)).toBe('0');
   });

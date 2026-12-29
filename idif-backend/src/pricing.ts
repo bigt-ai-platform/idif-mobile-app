@@ -1,6 +1,6 @@
 // Platform catalogue used by the BIG checkout and the receipt verifier.
 export const MONTHLY_USD = { Student: 0, Freelancer: 19, Creator: 49, Institution: 149, Business: 250 } as const;
-export const USD_PER_BIG = 0.5;
+export const USD_PER_BIG = 0.01;
 export const YEARLY_DISCOUNT_PERCENT = 10;
 export type BillingPeriod = 'monthly' | 'yearly';
 

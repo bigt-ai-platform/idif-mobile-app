@@ -182,7 +182,9 @@ export interface PledgeDto {
 
 export interface FundingPaymentConfigDto {
   stripeEnabled: boolean;
+  stripeMethods?: string[];
   stripeCurrency: string;
+  stripeCnyPerUsd?: number;
   stripeFeeBps: number;
   stripeFeeFixedCents: number;
   stripeMinUsd: number;
@@ -197,6 +199,7 @@ export interface StripePledgeIntentDto {
   amount: number;
   currency: string;
   fiatCurrency: string;
+  method?: string;
   amountCents: number;
   feeCents: number;
   totalCents: number;
@@ -601,6 +604,7 @@ export function getFundingPaymentConfig(): Promise<FundingPaymentConfigDto> {
 export function createStripePledgeIntent(input: {
   campaignId: string;
   amount: number;
+  method?: string;
   anon?: boolean;
   units?: number | null;
 }): Promise<{ intent: StripePledgeIntentDto }> {

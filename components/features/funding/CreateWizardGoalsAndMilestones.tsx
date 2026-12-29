@@ -4,6 +4,7 @@ import { Pressable, Image, View, Text, TextInput } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { ImagePlus } from "lucide-react-native";
 import { useToast } from "@/hooks";
+import { USD_PER_BIG } from "@/constants/config";
 
 const colors = {
   surface: "#2D2924",
@@ -46,7 +47,7 @@ export function CreateStep2Goals({
         className="mb-2 rounded-xl border border-stone-800 bg-stone-900 px-4 py-3 text-xl font-bold text-white"
       />
       <Text className="mb-4 text-xs text-stone-400">
-        ≈ ${(goal * 0.5).toLocaleString()} USD (at 1 BIG = $0.50)
+        ≈ ${(goal * USD_PER_BIG).toLocaleString()} USD (at 1 BIG = ${USD_PER_BIG.toFixed(2)})
       </Text>
 
       <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-stone-400"><T k="auto.54789af2f3">{"Campaign duration"}</T></Text>

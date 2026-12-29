@@ -2431,6 +2431,7 @@ export class IdifStore {
     campaignId: string;
     backerDid: string;
     amount: number;
+    method: StripePledgeIntentRecord['method'];
     anon: boolean;
     units: number | null;
     now: Date;
@@ -2440,8 +2441,9 @@ export class IdifStore {
         WHERE campaign_id=$1 AND backer_hash=$2 AND status='pending'
           AND amount=$3::numeric AND anon=$4
           AND COALESCE(units, -1) = COALESCE($5::bigint, -1)
+          AND method=$6
           AND checkout_url IS NOT NULL AND checkout_session_id IS NOT NULL
-          AND expires_at > $6
+          AND expires_at > $7
         ORDER BY created_at DESC LIMIT 1`,
       [
         input.campaignId,
@@ -2449,6 +2451,7 @@ export class IdifStore {
         String(input.amount),
         input.anon,
         input.units,
+        input.method,
         input.now,
       ],
     );
@@ -2462,6 +2465,7 @@ export class IdifStore {
     amount: number;
     currency: string;
     fiatCurrency: string;
+    method: StripePledgeIntentRecord['method'];
     amountCents: number;
     feeCents: number;
     totalCents: number;
@@ -2473,8 +2477,8 @@ export class IdifStore {
     const res = await this.pool.query(
       `INSERT INTO stripe_pledge_intents
          (id, campaign_id, backer_hash, backer_did, amount, currency, fiat_currency,
-          amount_cents, fee_cents, total_cents, anon, units, tx_ref, expires_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+          method, amount_cents, fee_cents, total_cents, anon, units, tx_ref, expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
        RETURNING *`,
       [
         input.id,
@@ -2484,6 +2488,7 @@ export class IdifStore {
         String(input.amount),
         input.currency,
         input.fiatCurrency,
+        input.method,
         input.amountCents,
         input.feeCents,
         input.totalCents,
@@ -3182,6 +3187,7 @@ const stripePledgeIntentRow = (r: Row): StripePledgeIntentRecord => ({
   amount: Number(r.amount),
   currency: String(r.currency),
   fiatCurrency: String(r.fiat_currency),
+  method: (String(r.method ?? 'card') as StripePledgeIntentRecord['method']),
   amountCents: Number(r.amount_cents),
   feeCents: Number(r.fee_cents),
   totalCents: Number(r.total_cents),

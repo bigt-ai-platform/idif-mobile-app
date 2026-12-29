@@ -8,6 +8,8 @@ export interface AmountInputProps {
   currency?: string;
   tokenRate?: number;
   tokenSymbol?: string;
+  /** Override the conversion note shown under the amount. */
+  rateNote?: string;
   presets?: number[];
   minAmount?: number;
 }
@@ -18,6 +20,7 @@ export function AmountInput({
   currency = "USD",
   tokenRate = 2,
   tokenSymbol = "BIG",
+  rateNote,
   presets = [25, 50, 100, 250],
   minAmount = 1,
 }: AmountInputProps): React.JSX.Element {
@@ -53,8 +56,8 @@ export function AmountInput({
 
       {tokenRate > 0 && (
         <Text className="text-xs text-stone-400 mt-1.5">
-          ≈ {tokenEquivalent.toLocaleString()} {tokenSymbol} (1 {currency} ={" "}
-          {tokenRate} {tokenSymbol})
+          ≈ {tokenEquivalent.toLocaleString()} {tokenSymbol}
+          {rateNote ? ` (${rateNote})` : ` (1 ${currency} = ${tokenRate} ${tokenSymbol})`}
         </Text>
       )}
 

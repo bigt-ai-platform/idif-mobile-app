@@ -45,6 +45,7 @@ function intentRecord(
     amount: 100,
     currency: 'BIG',
     fiatCurrency: 'usd',
+    method: 'card',
     amountCents: 5000,
     feeCents: 181,
     totalCents: 5181,
@@ -85,6 +86,7 @@ function fakeStore() {
         amount: input.amount,
         currency: input.currency,
         fiatCurrency: input.fiatCurrency,
+        method: input.method,
         amountCents: input.amountCents,
         feeCents: input.feeCents,
         totalCents: input.totalCents,
@@ -170,7 +172,7 @@ function signedEvent(type: string, object: Record<string, unknown>) {
   return { raw, header: `t=${timestamp},v1=${signature}` };
 }
 
-test('creates a Stripe Checkout Session priced from the BIG pledge in USD', async () => {
+test('creates a card Checkout Session priced from the BIG pledge in USD', async () => {
   const fake = fakeStore();
   let sentBody: URLSearchParams | null = null;
   let sentUrl = '';
@@ -188,7 +190,7 @@ test('creates a Stripe Checkout Session priced from the BIG pledge in USD', asyn
       store: fake.store,
       backerDid: 'did:key:z6Mkbacker',
       campaignId: 'campaign-1',
-      amount: 100,
+      amount: 5000,
       fetchImpl,
     });
     assert.equal(result.intent.amountCents, 5000);
@@ -202,9 +204,49 @@ test('creates a Stripe Checkout Session priced from the BIG pledge in USD', asyn
   assert.equal(body.get('line_items[0][price_data][unit_amount]'), '5000');
   assert.equal(body.get('line_items[1][price_data][unit_amount]'), '181');
   assert.equal(body.get('line_items[0][price_data][currency]'), 'usd');
+  assert.equal(body.get('payment_method_types[0]'), 'card');
   assert.equal(body.get('metadata[kind]'), 'idif_pledge');
   assert.equal(body.get('metadata[intentId]'), resultId(fake));
   assert.match(String(body.get('success_url')), /stripe=success/);
+});
+
+test('creates Alipay and WeChat Pay Checkout Sessions in CNY', async () => {
+  for (const method of ['alipay', 'wechat_pay'] as const) {
+    const fake = fakeStore();
+    let sentBody: URLSearchParams | null = null;
+    const fetchImpl = async (_url: string, init?: RequestInit) => {
+      sentBody = formBody(init);
+      return jsonResponse({
+        id: `cs_${method}`,
+        url: `https://checkout.stripe.test/c/pay/cs_${method}`,
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+      });
+    };
+    await withStripeEnv(async () => {
+      const result = await createStripePledgeIntent({
+        store: fake.store,
+        backerDid: 'did:key:z6Mkbacker',
+        campaignId: 'campaign-1',
+        amount: 5000,
+        method,
+        cnyPerUsd: 7.2,
+        fetchImpl,
+      });
+      assert.equal(result.intent.method, method);
+      assert.equal(result.intent.fiatCurrency, 'cny');
+      assert.equal(result.intent.amountCents, 36000);
+      assert.equal(result.intent.totalCents, 37299);
+      assert.equal(result.intent.feeCents, 1299);
+    });
+    const body = sentBody as unknown as URLSearchParams;
+    assert.equal(body.get('payment_method_types[0]'), method);
+    assert.equal(body.get('line_items[0][price_data][currency]'), 'cny');
+    assert.equal(body.get('line_items[0][price_data][unit_amount]'), '36000');
+    assert.equal(body.get('line_items[1][price_data][unit_amount]'), '1299');
+    if (method === 'wechat_pay') {
+      assert.equal(body.get('payment_method_options[wechat_pay][client]'), 'web');
+    }
+  }
 });
 
 function resultId(fake: ReturnType<typeof fakeStore>): string {

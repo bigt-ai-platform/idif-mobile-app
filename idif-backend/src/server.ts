@@ -16,7 +16,7 @@ import { bearerDid } from './session.ts';
 import { chainRelayFromEnv } from './chain.ts';
 import { paymentVerifierFromEnv } from './payments.ts';
 import { parseCrashReport } from './crash.ts';
-import { usdPerEth, USD_PER_BIG } from './rates.ts';
+import { cnyPerUsd, usdPerEth, USD_PER_BIG } from './rates.ts';
 import {
   createStripePledgeIntent,
   getStripePledgeIntent,
@@ -25,6 +25,7 @@ import {
   stripePledgeConfig,
   stripePledgesEnabled,
 } from './stripePledges.ts';
+import { STRIPE_FIAT_METHODS } from './stripe.ts';
 import {
   approveEquityToken,
   equityIssueMessage,
@@ -1518,7 +1519,9 @@ export function buildServer(store: IdifStore) {
     const config = stripePledgeConfig();
     return {
       stripeEnabled: stripePledgesEnabled(),
+      stripeMethods: [...STRIPE_FIAT_METHODS],
       stripeCurrency: config.currency,
+      stripeCnyPerUsd: await cnyPerUsd(),
       stripeFeeBps: config.feeBps,
       stripeFeeFixedCents: config.feeFixedCents,
       stripeMinUsd: config.minUsd,
@@ -1596,7 +1599,13 @@ export function buildServer(store: IdifStore) {
    * signature-verified webhook.
    */
   app.post<{
-    Body?: { campaignId?: string; amount?: number; anon?: boolean; units?: number | null };
+    Body?: {
+      campaignId?: string;
+      amount?: number;
+      method?: string;
+      anon?: boolean;
+      units?: number | null;
+    };
   }>('/pledges/stripe/intents', async (request, reply) => {
     const backerDid = bearerDid(request.headers);
     if (!backerDid) return reply.code(401).send({ error: 'authentication required' });
@@ -1606,6 +1615,7 @@ export function buildServer(store: IdifStore) {
         backerDid,
         campaignId: String(request.body?.campaignId ?? ''),
         amount: Number(request.body?.amount),
+        method: request.body?.method,
         anon: request.body?.anon === true,
         units: request.body?.units ?? null,
       });

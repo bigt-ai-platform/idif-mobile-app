@@ -21,10 +21,10 @@ import type {
 } from "@/services/backend/api";
 import {
   centsForBig,
+  cnyCentsForUsdCents,
   ethAmountForBig,
   ethereumPaymentUri,
   grossUpChargeCents,
-  usdForBig,
 } from "@/utils/ethAmount";
 
 export interface PaymentModalProps {
@@ -44,10 +44,18 @@ export interface PaymentModalProps {
   onClose: () => void;
 }
 
-type PaymentMethod = "BIG" | "ETH" | "CARD";
+type PaymentMethod = "CARD" | "ALIPAY" | "WECHAT" | "BIG" | "ETH";
+type StripeMethod = "card" | "alipay" | "wechat_pay";
+
+const STRIPE_METHOD: Partial<Record<PaymentMethod, StripeMethod>> = {
+  CARD: "card",
+  ALIPAY: "alipay",
+  WECHAT: "wechat_pay",
+};
 
 function formatFiat(cents: number, currency: string): string {
-  const symbol = currency.toLowerCase() === "eur" ? "€" : "$";
+  const code = currency.toLowerCase();
+  const symbol = code === "eur" ? "€" : code === "cny" ? "¥" : "$";
   return `${symbol}${(cents / 100).toFixed(2)}`;
 }
 
@@ -67,7 +75,7 @@ export function PaymentModal({
 }: PaymentModalProps): React.JSX.Element {
   const { t } = useT();
   const live = isBackendLive;
-  const [method, setMethod] = useState<PaymentMethod>("BIG");
+  const [method, setMethod] = useState<PaymentMethod>("CARD");
   const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
   const [transactionId, setTransactionId] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -88,15 +96,23 @@ export function PaymentModal({
       ),
     [amount, config?.usdPerEth, config?.usdPerBig],
   );
-  const usdValue = usdForBig(amount, config?.usdPerBig ?? USD_PER_BIG);
-  const amountCents = centsForBig(amount, config?.usdPerBig ?? USD_PER_BIG);
+  const usdCents = centsForBig(amount, config?.usdPerBig ?? USD_PER_BIG);
+  const stripeMethod = STRIPE_METHOD[method] ?? null;
+  const fiatCurrency =
+    method === "CARD" ? config?.stripeCurrency ?? "usd" : "cny";
+  const cnyRate = config?.stripeCnyPerUsd ?? 7.2;
+  const amountCents =
+    fiatCurrency === "cny" ? cnyCentsForUsdCents(usdCents, cnyRate) : usdCents;
+  const feeFixedCents =
+    fiatCurrency === "cny"
+      ? Math.round((config?.stripeFeeFixedCents ?? 25) * cnyRate)
+      : config?.stripeFeeFixedCents ?? 25;
   const totalCents = grossUpChargeCents(
     amountCents,
     config?.stripeFeeBps ?? 300,
-    config?.stripeFeeFixedCents ?? 25,
+    feeFixedCents,
   );
   const feeCents = Math.max(0, totalCents - amountCents);
-  const fiatCurrency = config?.stripeCurrency ?? "usd";
   const cardEnabled = Boolean(config?.stripeEnabled);
   const ethEnabled = Boolean(ethRecipientAddress);
   const ethUri = ethEnabled && ethRecipientAddress
@@ -227,7 +243,7 @@ export function PaymentModal({
         setErrorMsg(
           error instanceof Error
             ? error.message
-            : "Could not check the card payment status.",
+            : "Could not check the Stripe payment status.",
         );
       }
     } finally {
@@ -281,7 +297,7 @@ export function PaymentModal({
       setErrorMsg(
         t(
           "funding.cardNotConfigured",
-          "Card payments are not enabled on this server yet.",
+          "Online payments are not enabled on this server yet.",
         ),
       );
       return;
@@ -292,7 +308,7 @@ export function PaymentModal({
       let intent = stripeIntent;
       if (!intent) {
         intent = await campaignService.createStripePledgeIntent(
-          { campaignId, amount, anon, units },
+          { campaignId, amount, method: stripeMethod ?? "card", anon, units },
           fromDid,
         );
         setStripeIntent(intent);
@@ -317,7 +333,7 @@ export function PaymentModal({
       setErrorMsg(
         error instanceof Error
           ? error.message
-          : "Could not start the card payment.",
+          : "Could not start the Stripe payment.",
       );
     }
   };
@@ -358,6 +374,10 @@ export function PaymentModal({
         key={value}
         onPress={() => {
           if (disabled) return;
+          if (value !== method) {
+            setStripeIntent(null);
+            setStep(0);
+          }
           setMethod(value);
           setErrorMsg(null);
         }}
@@ -386,18 +406,18 @@ export function PaymentModal({
       <ActivityIndicator color="#E0A01B" size="small" className="mb-2" />
       <Text className="text-sm font-semibold text-primary/90 text-center">
         {step === 1 &&
-          (method === "CARD"
+          (stripeMethod
             ? t(
                 "funding.cardWaiting",
-                "Complete the card payment in your browser, then return here.",
+                "Complete the Stripe payment in your browser, then return here.",
               )
             : t("funding.stepAwaiting", "Awaiting transfer..."))}
         {step === 2 &&
-          (method === "CARD"
-            ? t("funding.cardConfirming", "Confirming card payment...")
+          (stripeMethod
+            ? t("funding.cardConfirming", "Confirming Stripe payment...")
             : t("funding.stepVerifying", "Verifying settlement..."))}
       </Text>
-      {method === "CARD" && step === 1 && stripeIntent ? (
+      {stripeMethod && step === 1 && stripeIntent ? (
         <View className="mt-3 w-full gap-2">
           <Text className="text-[11px] text-stone-400 text-center">
             {t(
@@ -456,7 +476,9 @@ export function PaymentModal({
           <View className="w-12 h-1 bg-stone-700 rounded-full self-center mb-4" />
 
           <Text className="text-xl font-bold text-white mb-1">
-            <T k="funding.payTitle">{"Pay with BIG, ETH, or card"}</T>
+            <T k="funding.payTitle">
+              {"Pay with card, Alipay, WeChat, BIG, or ETH"}
+            </T>
           </Text>
           <Text className="text-xs text-stone-400 mb-4">
             <T k="funding.paySubtitle">
@@ -484,10 +506,14 @@ export function PaymentModal({
             statusPanel
           ) : (
             <>
+              <View className="flex-row gap-2 mb-2">
+                {methodButton("CARD", t("funding.payCard", "Card"), !cardEnabled && live)}
+                {methodButton("ALIPAY", t("funding.payAlipay", "Alipay"), !cardEnabled && live)}
+                {methodButton("WECHAT", t("funding.payWechat", "WeChat"), !cardEnabled && live)}
+              </View>
               <View className="flex-row gap-2 mb-4">
                 {methodButton("BIG", "BIG")}
                 {methodButton("ETH", "ETH", !ethEnabled)}
-                {methodButton("CARD", t("funding.payCard", "Card"), !cardEnabled && live)}
               </View>
 
               {method === "BIG" && (
@@ -503,7 +529,7 @@ export function PaymentModal({
                       {amount.toLocaleString()} {currency}
                     </Text>
                     <Text className="text-xs text-stone-400">
-                      ≈ ${usdValue.toLocaleString()} USD ·{" "}
+                      ≈ {formatFiat(usdCents, "usd")} USD ·{" "}
                       <T k="funding.directCreatorPayment">{"direct creator payment"}</T>
                     </Text>
                   </View>
@@ -569,7 +595,7 @@ export function PaymentModal({
                           {ethAmount} ETH
                         </Text>
                         <Text className="text-xs text-stone-400 text-center">
-                          ≈ ${usdValue.toLocaleString()} USD · {amount.toLocaleString()} {currency}
+                          ≈ {formatFiat(usdCents, "usd")} USD · {amount.toLocaleString()} {currency}
                         </Text>
                         <Text className="text-[10px] text-stone-500 mt-1">
                           {t(
@@ -627,7 +653,7 @@ export function PaymentModal({
                 </>
               )}
 
-              {method === "CARD" && (
+              {stripeMethod && (
                 <View className="p-4 rounded-2xl bg-stone-950 border border-stone-800">
                   {!config ? (
                     <View className="items-center py-4">
@@ -636,13 +662,19 @@ export function PaymentModal({
                   ) : !cardEnabled ? (
                     <Text className="text-xs text-stone-400">
                       <T k="funding.cardNotConfigured">
-                        {"Card payments are not enabled on this server yet."}
+                        {"Online payments are not enabled on this server yet."}
                       </T>
                     </Text>
                   ) : (
                     <>
                       <Text className="text-sm font-bold text-white mb-3">
-                        <T k="funding.cardPayTitle">{"Pay by card (Stripe)"}</T>
+                        {method === "CARD" ? (
+                          <T k="funding.cardPayTitle">{"Pay by card (Stripe)"}</T>
+                        ) : method === "ALIPAY" ? (
+                          <T k="funding.alipayPayTitle">{"Pay with Alipay (Stripe, CNY)"}</T>
+                        ) : (
+                          <T k="funding.wechatPayTitle">{"Pay with WeChat Pay (Stripe, CNY)"}</T>
+                        )}
                       </Text>
                       <View className="flex-row justify-between mb-1">
                         <Text className="text-xs text-stone-400">
@@ -695,7 +727,7 @@ export function PaymentModal({
                     <T k="common.cancel">{"Cancel"}</T>
                   </Text>
                 </TouchableOpacity>
-                {method === "CARD" ? (
+                {stripeMethod ? (
                   <TouchableOpacity
                     onPress={() => void handleCardPay()}
                     disabled={!cardEnabled && live}
@@ -705,10 +737,14 @@ export function PaymentModal({
                   >
                     <Text className="text-sm font-bold text-stone-950">
                       {!cardEnabled && live
-                        ? t("funding.cardUnavailable", "Card unavailable")
+                        ? t("funding.cardUnavailable", "Unavailable")
                         : stripeIntent?.checkoutUrl
                           ? t("funding.continueCheckout", "Continue to checkout")
-                          : t("funding.payByCard", "Pay by card")}
+                          : method === "CARD"
+                            ? t("funding.payByCard", "Pay by card")
+                            : method === "ALIPAY"
+                              ? t("funding.payByAlipay", "Pay with Alipay")
+                              : t("funding.payByWechat", "Pay with WeChat")}
                     </Text>
                   </TouchableOpacity>
                 ) : (

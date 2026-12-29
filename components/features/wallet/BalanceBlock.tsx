@@ -44,7 +44,7 @@ export function BalanceBlock({ amountBig, amountUsd }: BalanceBlockProps) {
           {known ? `≈ $${amountUsd.toLocaleString()} USD` : 'Open your wallet to see funds'}
         </Text>
         {known ? (
-          <Text className="text-[11px] text-muted/70"><T k="auto.8d0aa9969a">{"1 BIG ≈ $0.50"}</T></Text>
+          <Text className="text-[11px] text-muted/70"><T k="auto.8d0aa9969a">{"1 BIG ≈ $0.01"}</T></Text>
         ) : null}
       </View>
     </LinearGradient>

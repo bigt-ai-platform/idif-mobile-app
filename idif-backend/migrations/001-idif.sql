@@ -401,6 +401,7 @@ CREATE TABLE IF NOT EXISTS stripe_pledge_intents (
   amount              NUMERIC(20,2) NOT NULL,
   currency            TEXT NOT NULL DEFAULT 'BIG',
   fiat_currency       TEXT NOT NULL DEFAULT 'usd',
+  method              TEXT NOT NULL DEFAULT 'card',
   amount_cents        INTEGER NOT NULL,
   fee_cents           INTEGER NOT NULL DEFAULT 0,
   total_cents         INTEGER NOT NULL,

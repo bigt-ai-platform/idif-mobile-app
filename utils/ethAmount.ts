@@ -20,6 +20,19 @@ export function centsForBig(amountBig: number, usdPerBig = USD_PER_BIG): number 
   return Math.round(usdForBig(amountBig, usdPerBig) * 100);
 }
 
+/** Convert USD cents to CNY cents at the supplied USD→CNY rate. */
+export function cnyCentsForUsdCents(usdCents: number, cnyPerUsd: number): number {
+  if (
+    !Number.isFinite(usdCents) ||
+    !Number.isFinite(cnyPerUsd) ||
+    usdCents <= 0 ||
+    cnyPerUsd <= 0
+  ) {
+    return 0;
+  }
+  return Math.round(usdCents * cnyPerUsd);
+}
+
 /** Total card charge in cents after grossing up Stripe's percentage + fixed fee. */
 export function grossUpChargeCents(
   amountCents: number,

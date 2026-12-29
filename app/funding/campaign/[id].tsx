@@ -23,7 +23,7 @@ import { EvidenceModal } from "@/components/features/funding/EvidenceModal";
 import { shortenHash } from "@/utils/format";
 import { useT } from "@/hooks/useT";
 import { useToast } from "@/hooks";
-import { EQUITY_CAMPAIGNS_ENABLED, PUBLIC_APP_URL } from "@/constants/config";
+import { EQUITY_CAMPAIGNS_ENABLED, PUBLIC_APP_URL, USD_PER_BIG } from "@/constants/config";
 import { useLedgerStore } from "@/store/ledgerStore";
 import { useWalletStore } from "@/store/walletStore";
 import { ethereumAddressFromWallet } from "@/lib/wallet/ethereum";
@@ -271,13 +271,19 @@ export default function CampaignDetailScreen(): React.JSX.Element {
             <View>
               <Text className="text-xs text-stone-400"><T k="auto.750709ac18">{"Verified Raised"}</T></Text>
               <Text className="text-2xl font-bold text-primary/90">
-                ${campaign.raised.toLocaleString()}
+                {campaign.raised.toLocaleString()} BIG
+              </Text>
+              <Text className="text-[11px] text-stone-400">
+                ≈ ${(campaign.raised * USD_PER_BIG).toLocaleString(undefined, { maximumFractionDigits: 2 })} USD
               </Text>
             </View>
             <View className="items-end">
               <Text className="text-xs text-stone-400"><T k="auto.9fe00acebc">{"Goal"}</T></Text>
               <Text className="text-lg font-bold text-white">
-                ${campaign.goal.toLocaleString()} {campaign.currency}
+                {campaign.goal.toLocaleString()} {campaign.currency}
+              </Text>
+              <Text className="text-[11px] text-stone-400">
+                ≈ ${(campaign.goal * USD_PER_BIG).toLocaleString(undefined, { maximumFractionDigits: 2 })} USD
               </Text>
             </View>
           </View>

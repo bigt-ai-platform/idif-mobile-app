@@ -491,7 +491,9 @@ export const campaignService = {
       // Demo/mock builds show the card method so the flow can be exercised
       // without a live Stripe account. Production live builds require keys.
       stripeEnabled: !isBackendLive,
+      stripeMethods: ['card', 'alipay', 'wechat_pay'],
       stripeCurrency: 'usd',
+      stripeCnyPerUsd: 7.2,
       stripeFeeBps: 300,
       stripeFeeFixedCents: 25,
       stripeMinUsd: 1,
@@ -513,20 +515,33 @@ export const campaignService = {
    * returns a local placeholder intent.
    */
   async createStripePledgeIntent(
-    data: { campaignId: string; amount: number; anon: boolean; units?: number },
+    data: {
+      campaignId: string;
+      amount: number;
+      method?: string;
+      anon: boolean;
+      units?: number;
+    },
     _fromDid: string,
   ): Promise<StripePledgeIntentDto> {
     if (isBackendLive) {
       const res = await createStripeIntentApi({
         campaignId: data.campaignId,
         amount: data.amount,
+        method: data.method,
         anon: data.anon,
         units: data.units ?? null,
       });
       return res.intent;
     }
-    const amountCents = centsForBig(data.amount);
-    const totalCents = grossUpChargeCents(amountCents, 300, 25);
+    const method = data.method === 'alipay' || data.method === 'wechat_pay'
+      ? data.method
+      : 'card';
+    const usdCents = centsForBig(data.amount);
+    const cnyRate = 7.2;
+    const amountCents = method === 'card' ? usdCents : Math.round(usdCents * cnyRate);
+    const fixedCents = method === 'card' ? 25 : Math.round(25 * cnyRate);
+    const totalCents = grossUpChargeCents(amountCents, 300, fixedCents);
     const id = `sim-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date();
     return {
@@ -534,7 +549,8 @@ export const campaignService = {
       status: 'pending',
       amount: data.amount,
       currency: 'BIG',
-      fiatCurrency: 'usd',
+      fiatCurrency: method === 'card' ? 'usd' : 'cny',
+      method,
       amountCents,
       feeCents: totalCents - amountCents,
       totalCents,

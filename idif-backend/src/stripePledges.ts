@@ -10,12 +10,13 @@
  *    verifies the captured charge before IDIF records a settled pledge.
  */
 import { randomBytes } from 'node:crypto';
-import { centsForBig, USD_PER_BIG } from './rates.ts';
+import { centsForBig, cnyCentsForUsdCents, cnyPerUsd, USD_PER_BIG } from './rates.ts';
 import {
   StripeClient,
   StripeSignatureError,
   StripeError,
   grossUpStripeChargeCents,
+  normalizeStripeFiatMethod,
   stripeApiConfigured,
   stripeId,
   stripeProviderState,
@@ -25,6 +26,7 @@ import {
   type FetchLike,
   type StripeCheckoutSession,
   type StripeEventObject,
+  type StripeFiatMethod,
 } from './stripe.ts';
 
 export type StripePledgeStatus = 'pending' | 'paid' | 'expired' | 'refunded' | 'disputed';
@@ -38,6 +40,7 @@ export interface StripePledgeIntentRecord {
   amount: number;
   currency: string;
   fiatCurrency: string;
+  method: StripeFiatMethod;
   amountCents: number;
   feeCents: number;
   totalCents: number;
@@ -60,6 +63,7 @@ export interface StripePledgeIntentView {
   amount: number;
   currency: string;
   fiatCurrency: string;
+  method: StripeFiatMethod;
   amountCents: number;
   feeCents: number;
   totalCents: number;
@@ -82,6 +86,7 @@ export interface StripePledgeStore {
     campaignId: string;
     backerDid: string;
     amount: number;
+    method: StripeFiatMethod;
     anon: boolean;
     units: number | null;
     now: Date;
@@ -93,6 +98,7 @@ export interface StripePledgeStore {
     amount: number;
     currency: string;
     fiatCurrency: string;
+    method: StripeFiatMethod;
     amountCents: number;
     feeCents: number;
     totalCents: number;
@@ -154,7 +160,7 @@ function requireStripeConfigured(): ReturnType<typeof stripeRuntimeConfig> {
     throw new StripePledgeError(
       503,
       'stripe_not_configured',
-      'Card payments are not enabled. Configure STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET.',
+      'Online payments are not enabled. Configure STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET.',
     );
   }
   return stripeRuntimeConfig();
@@ -169,6 +175,7 @@ export function serializeStripePledgeIntent(
     amount: row.amount,
     currency: row.currency,
     fiatCurrency: row.fiatCurrency,
+    method: row.method,
     amountCents: row.amountCents,
     feeCents: row.feeCents,
     totalCents: row.totalCents,
@@ -226,6 +233,10 @@ export async function createStripePledgeIntent(
     backerDid: string;
     campaignId: string;
     amount: number;
+    /** Stripe Checkout method: card (first), alipay (CNY) or wechat_pay (CNY). */
+    method?: string;
+    /** Test override for USD→CNY; production reads the cached spot rate. */
+    cnyPerUsd?: number;
     anon?: boolean;
     units?: number | null;
     fetchImpl?: FetchLike;
@@ -254,30 +265,52 @@ export async function createStripePledgeIntent(
     throw new StripePledgeError(409, 'campaign_closed', 'This campaign is no longer accepting pledges.');
   }
 
-  const amountCents = centsForBig(amount, USD_PER_BIG);
-  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
-    throw new StripePledgeError(400, 'invalid_amount', 'The pledge amount is too small for a card payment.');
+  const method = normalizeStripeFiatMethod(params.method);
+  if (!method) {
+    throw new StripePledgeError(
+      400,
+      'invalid_method',
+      'Choose card, Alipay or WeChat Pay for this payment.',
+    );
+  }
+
+  const usdCents = centsForBig(amount, USD_PER_BIG);
+  if (!Number.isSafeInteger(usdCents) || usdCents <= 0) {
+    throw new StripePledgeError(400, 'invalid_amount', 'The pledge amount is too small for an online payment.');
   }
   const minCents = Math.round(config.minUsd * 100);
   const maxCents = Math.round(config.maxUsd * 100);
-  if (amountCents < minCents) {
+  if (usdCents < minCents) {
     throw new StripePledgeError(
       400,
       'invalid_amount',
-      `The minimum card pledge is $${config.minUsd.toFixed(2)}.`,
+      `The minimum online pledge is $${config.minUsd.toFixed(2)}.`,
     );
   }
-  if (amountCents > maxCents) {
+  if (usdCents > maxCents) {
     throw new StripePledgeError(
       400,
       'invalid_amount',
-      `The maximum card pledge is $${config.maxUsd.toFixed(2)}.`,
+      `The maximum online pledge is $${config.maxUsd.toFixed(2)}.`,
     );
+  }
+
+  const fiatCurrency = method === 'card' ? config.currency : 'cny';
+  let amountCents = usdCents;
+  let feeFixedCents = config.feeFixedCents;
+  if (fiatCurrency === 'cny') {
+    const cnyRate =
+      params.cnyPerUsd && params.cnyPerUsd > 0 ? params.cnyPerUsd : await cnyPerUsd();
+    amountCents = cnyCentsForUsdCents(usdCents, cnyRate);
+    feeFixedCents = Math.round(config.feeFixedCents * cnyRate);
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+      throw new StripePledgeError(400, 'invalid_amount', 'The pledge amount is too small for Alipay or WeChat Pay.');
+    }
   }
   const totalCents = grossUpStripeChargeCents(
     amountCents,
     config.feeBps,
-    config.feeFixedCents,
+    feeFixedCents,
   );
   const feeCents = totalCents - amountCents;
   const anon = params.anon === true;
@@ -292,6 +325,7 @@ export async function createStripePledgeIntent(
     campaignId,
     backerDid: params.backerDid,
     amount,
+    method,
     anon,
     units,
     now,
@@ -309,7 +343,8 @@ export async function createStripePledgeIntent(
     backerDid: params.backerDid,
     amount,
     currency: campaign.currency || 'BIG',
-    fiatCurrency: config.currency,
+    fiatCurrency,
+    method,
     amountCents,
     feeCents,
     totalCents,
@@ -333,7 +368,8 @@ export async function createStripePledgeIntent(
       campaignId,
       amountCents,
       feeCents,
-      currency: config.currency,
+      currency: fiatCurrency,
+      method,
       expiresAt,
       successUrl,
       cancelUrl,
@@ -479,9 +515,6 @@ async function settleStripeSession(params: {
   }
   const initial = await store.stripePledgeIntent(intentId);
   if (!initial) return { received: true, ignored: 'unknown_intent' };
-  if (initial.fiatCurrency.toLowerCase() !== config.currency.toLowerCase()) {
-    return { received: true, ignored: 'legacy_currency' };
-  }
   if (initial.checkoutSessionId && initial.checkoutSessionId !== session.id) {
     return { received: true, ignored: 'session_mismatch' };
   }

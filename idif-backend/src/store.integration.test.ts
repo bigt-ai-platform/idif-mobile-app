@@ -696,7 +696,7 @@ maybe('subscriptions require a verified payment receipt', async () => {
 
   await assert.rejects(store!.verifyPayment({ txRef, did: user.did, planId, amount: 19 }), /price/);
   const before = Date.now();
-  await store!.verifyPayment({ txRef, did: user.did, planId, amount: 38 });
+  await store!.verifyPayment({ txRef, did: user.did, planId, amount: 1900 });
   const verified = await store!.apply(
     event(user.seed, { ...subscription, ts: Date.now() + 1 }),
   );
@@ -712,8 +712,8 @@ maybe('subscriptions require a verified payment receipt', async () => {
   const monthEnd = Date.parse(monthly.periodEnd);
   assert.ok(monthEnd >= before + 30 * 86400000 && monthEnd <= Date.now() + 30 * 86400000);
   const annualRef = randomBytes(16).toString('hex');
-  await assert.rejects(store!.verifyPayment({ txRef: annualRef, did: user.did, planId, period: 'yearly', amount: 38 }), /price/);
-  await store!.verifyPayment({ txRef: annualRef, did: user.did, planId, period: 'yearly', amount: 410 });
+  await assert.rejects(store!.verifyPayment({ txRef: annualRef, did: user.did, planId, period: 'yearly', amount: 410 }), /price/);
+  await store!.verifyPayment({ txRef: annualRef, did: user.did, planId, period: 'yearly', amount: 20500 });
   assert.equal((await store!.apply(event(user.seed, { ...subscription, txRef: annualRef }))).applied, true);
   const [renewed] = await store!.subscriptions(user.did);
   assert.equal(renewed.billingPeriod, 'yearly');
@@ -2175,6 +2175,7 @@ maybe('a verified Stripe card pledge settles the campaign and a refund reverses 
     amount: 100,
     currency: 'BIG',
     fiatCurrency: 'usd',
+    method: 'card',
     amountCents: 5000,
     feeCents: 181,
     totalCents: 5181,
@@ -2194,6 +2195,7 @@ maybe('a verified Stripe card pledge settles the campaign and a refund reverses 
     campaignId,
     backerDid: backer.did,
     amount: 100,
+    method: 'card',
     anon: false,
     units: null,
     now,

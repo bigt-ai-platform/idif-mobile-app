@@ -13,6 +13,22 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
+/** Stripe hosted Checkout methods offered for campaign pledges. */
+export type StripeFiatMethod = 'card' | 'alipay' | 'wechat_pay';
+export const STRIPE_FIAT_METHODS: readonly StripeFiatMethod[] = [
+  'card',
+  'alipay',
+  'wechat_pay',
+];
+
+export function normalizeStripeFiatMethod(value: unknown): StripeFiatMethod | null {
+  if (value === undefined || value === null || value === '') return 'card';
+  const method = String(value).trim().toLowerCase();
+  return (STRIPE_FIAT_METHODS as readonly string[]).includes(method)
+    ? (method as StripeFiatMethod)
+    : null;
+}
+
 export interface StripeCharge {
   id?: string;
   amount?: number;
@@ -389,6 +405,8 @@ export interface CreatePledgeCheckoutParams {
   amountCents: number;
   feeCents?: number;
   currency: string;
+  /** Hosted Checkout payment method; defaults to card. */
+  method?: StripeFiatMethod;
   expiresAt: Date;
   successUrl: string;
   cancelUrl: string;
@@ -453,6 +471,10 @@ export class StripeClient {
     params: CreatePledgeCheckoutParams,
   ): Promise<StripeCheckoutSession> {
     const currency = params.currency.toLowerCase();
+    const method = params.method ?? 'card';
+    if (method === 'wechat_pay' && currency !== 'cny') {
+      throw new StripeError('stripe wechat_pay checkout requires CNY');
+    }
     const feeCents = params.feeCents ?? 0;
     const lineItems: Record<string, string | number> = {
       'line_items[0][quantity]': 1,
@@ -476,7 +498,10 @@ export class StripeClient {
       cancel_url: params.cancelUrl,
       client_reference_id: params.intentId,
       expires_at: Math.floor(params.expiresAt.getTime() / 1000),
-      'payment_method_options[wechat_pay][client]': 'web',
+      'payment_method_types[0]': method,
+      ...(method === 'wechat_pay'
+        ? { 'payment_method_options[wechat_pay][client]': 'web' }
+        : {}),
       'metadata[kind]': 'idif_pledge',
       'metadata[intentId]': params.intentId,
       'metadata[campaignId]': params.campaignId,

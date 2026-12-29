@@ -82,10 +82,10 @@ export function CampaignCard({
             {t("funding.campaign.raised", "Raised")}
           </Text>
           <Text className="text-sm font-bold text-primary/80">
-            ${campaign.raised.toLocaleString()}
+            {campaign.raised.toLocaleString()} BIG
             <Text className="text-xs font-normal text-stone-400">
               {" "}
-              / ${campaign.goal.toLocaleString()}
+              / {campaign.goal.toLocaleString()} BIG
             </Text>
           </Text>
         </View>
@@ -106,7 +106,7 @@ export function CampaignCard({
           <Text className="text-[11px] text-primary/90">
             {t(
               "funding.campaign.pendingPledges",
-              "+${{amount}} pending settlement",
+              "+{{amount}} BIG pending settlement",
               {
                 amount: campaign.pending.toLocaleString(),
               },
