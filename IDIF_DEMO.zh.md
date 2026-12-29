@@ -92,6 +92,16 @@ IDIF 是**想法、项目、众筹和许可**的链上层。本指南将参考�
 
 **项目** 列出了根据已发布记录创建的内容。该列表具有“全部”/“已发布”/“草稿”/“受保护”过滤器；草稿选项卡目前始终为空，因为实时发布会直接发布。搜索匹配标题、类别或哈希，而不是标签。 **资金**是资本发现方面：活动、支持活动的项目以及投资者的观点，所有这些都来自实时投影。
 
+### 活动支付（1 BIG = €0.01）
+
+活动以 **BIG** 计价，基准价为 **1 BIG = €0.01**。承诺弹窗按顺序提供五种方式：**银行卡**（Stripe，欧元，默认）、**支付宝**（Stripe，人民币）、**微信支付**（Stripe，人民币）、**BIG**（钱包文件直接转账）和 **ETH**。支持者只需支付承诺金额；IDIF 平台费（默认 3%）和 Stripe 手续费由活动收款方承担，不计入支持者的付款。银行卡、支付宝和微信支付在 Stripe 签名 webhook 确认后入账；ETH 先在以太坊上验证再记录。
+
+![Pledge methods — card](assets/demo/26-pledge-card.jpg) ![Alipay via Stripe](assets/demo/27-pledge-alipay.jpg)
+
+![WeChat Pay via Stripe](assets/demo/28-pledge-wechat.jpg) ![Pledge with BIG](assets/demo/29-pledge-big.jpg)
+
+![Pledge with ETH](assets/demo/30-pledge-eth.jpg)
+
 ## 第 7 步 — 个人资料、订阅和 KYC
 
 ![Profile](assets/demo/18-profile.jpg) ![Identity verification](assets/demo/19-kyc.jpg)

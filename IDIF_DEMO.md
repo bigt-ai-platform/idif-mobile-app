@@ -42,7 +42,7 @@ needs:
 | --- | --- |
 | **Inventor / owner** — Dr. Ada Okoye | Creates the sign-in key and the full wallet file, publishes the idea, signs the anchor, grants licences, opens the project and the campaign, reviews logged hours and approves the payout. |
 | **Engineer / collaborator** — Ben Iro | Accepts the project invitation, opens the shared workspace, adds the specification and CAD files, and logs hours against the project. |
-| **Investor / backer** — Talia Osei | Discovers the campaign under **Funding**, opens the pitch, pledges a transfer and follows the milestone progress. Pays with BIG from the wallet file or with ETH/ERC-20 on Ethereum. |
+| **Investor / backer** — Talia Osei | Discovers the campaign under **Funding**, opens the pitch, pledges and follows the milestone progress. Pays by **Card** (Stripe, EUR), **Alipay** or **WeChat Pay** (Stripe, CNY), **BIG** from the wallet file, or **ETH** on Ethereum. |
 | **Manufacturer / licensee** — NimbusWorks GmbH | Receives the licence on the claim, sees it under **My licenses → Granted to me**, and reviews its scope. |
 
 **Inventor / owner.** Register the sign-in key; on Android registration also
@@ -62,10 +62,12 @@ to post a `social.worklog`. The owner sees it and records the payout; the
 worklog is marked settled only after the indexer verifies the transfer.
 
 **Investor / backer.** **Funding** → filter/search → open the AquaLoop campaign →
-**Support this project** → pledge. Enter the amount and confirm the wallet
-transfer; pay from the full wallet file in BIG, or use the Ethereum (EC) rail for
-ETH/USDT. The pledge is shown as pending until the transfer is verified, then
-counts toward the goal and the milestone bar.
+**Support this project** → pledge. Enter the amount in EUR (1 BIG = €0.01) and
+choose a payment method: **Card** (Stripe, EUR, selected by default), **Alipay**
+or **WeChat Pay** (Stripe, CNY), **BIG** from the full wallet file, or **ETH** on
+Ethereum. Card/Alipay/WeChat use Stripe's hosted checkout and settle after the
+signed webhook confirms; BIG/ETH are verified on chain. The pledge is shown as
+pending until verified, then counts toward the goal and the milestone bar.
 
 **Manufacturer / licensee.** Nothing to create: the owner grants the licence to
 your DID, and it appears under **Profile → My licenses → Granted to me** with its
@@ -153,9 +155,11 @@ asks for accredited).
 1. **Set the role to Investor.** Home opens on **Discover**.
 2. **Find the raise:** **Funding → Discover** → filter/search → open the
    campaign. Read the pitch, milestones, updates and backers.
-3. **Pledge:** **Support this project**, enter the amount, choose BIG from the
-   wallet file or the Ethereum (EC) rail for ETH/USDT, unlock and broadcast.
-   Copy the transaction ID back if the flow asks for it.
+3. **Pledge:** **Support this project**, enter the amount (1 BIG = €0.01), then
+   choose **Card** (Stripe, EUR; default), **Alipay** or **WeChat Pay** (Stripe,
+   CNY), **BIG** from the wallet file, or **ETH** on Ethereum. Card/Alipay/WeChat
+   open Stripe's hosted checkout; BIG/ETH ask for the transaction ID after you
+   broadcast.
 4. **Equity raises:** wait for the token approval, confirm the equity-unit
    estimate, complete the KYC/risk checkbox and optionally pledge anonymously;
    funding is closed until the token is approved.
@@ -294,6 +298,31 @@ the ledger at any time — the timestamp proof anyone can check.
 draft tabs, search by title, hash or tag). **Funding** is the capital-discovery
 side: campaigns, the projects backing them and the investor view, all read from
 the live projection.
+
+### Paying a campaign pledge
+
+Campaigns are denominated in **BIG** at **1 BIG = €0.01**. The pledge sheet
+offers five methods, in order: **Card** (Stripe, EUR — selected by default),
+**Alipay** (Stripe, CNY), **WeChat Pay** (Stripe, CNY), **BIG** (direct creator
+wallet transfer) and **ETH**.
+
+The backer pays the pledge value only. The **IDIF platform fee** (default 3%,
+set by `IDIF_PLATFORM_FEE_BPS` or an admin override stored in
+`platform_settings`) and the **Stripe processing fee** are paid by the campaign
+receiver and shown as **Receiver receives**; they are not added to the backer's
+charge. Stripe card, Alipay and WeChat Pay settle only after the
+signature-verified webhook confirms the session; ETH is verified on Ethereum
+before the pledge is recorded.
+
+![Pledge methods — card](assets/demo/26-pledge-card.jpg) ![Alipay via Stripe](assets/demo/27-pledge-alipay.jpg)
+
+![WeChat Pay via Stripe](assets/demo/28-pledge-wechat.jpg) ![Pledge with BIG](assets/demo/29-pledge-big.jpg)
+
+![Pledge with ETH](assets/demo/30-pledge-eth.jpg)
+
+Admins read and update the runtime platform fee with `GET/PUT
+/api/admin/platform-fee` (DID allowlist in `ADMIN_DIDS`); a stored override wins
+over the environment default.
 
 ## Step 7 — Profile, subscription and KYC
 
@@ -579,6 +608,11 @@ supporters screen. Equity campaigns show the token ID and approval state, block
 funding until the order-chain token is approved, show the equity-unit estimate,
 require accredited KYC and a risk acknowledgement, and can mask the backer on the
 public list.
+
+**Pledge payments** are priced from the EUR base (1 BIG = €0.01). The pledge
+sheet offers card (Stripe, EUR, default), Alipay and WeChat Pay (Stripe, CNY),
+BIG and ETH. The platform fee and Stripe processing fee are receiver-paid; the
+intent, currency, charged amount and fee split are persisted for reconciliation.
 
 **Subscriptions, invoices and payment requests.** **Profile → Plans & Billing**
 shows the current plan, monthly/yearly plan cards, invoices, renewal state and
