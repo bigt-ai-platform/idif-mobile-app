@@ -32,6 +32,11 @@ export function resolveNotificationRoute(item: NotificationItem): string | null 
       ? `/(tabs)/projects/${item.groupId}/team`
       : '/(tabs)/projects';
   }
+  if (item.type === 'worklog') {
+    return item.groupId
+      ? `/(tabs)/projects/${item.groupId}/team`
+      : '/(tabs)/projects';
+  }
   if (item.type === 'license') return '/ip/licenses';
   if (item.type === 'task') return '/tasks';
   if (item.type === 'identity') return '/(tabs)/profile/identity';

@@ -237,38 +237,40 @@ export function TeamTabContent({
             {membersList.length === 1 ? "" : "s"} on this project
           </Text>
 
-          <TouchableOpacity
-          onPress={() =>
-            router.push({
-              pathname: "/invite",
-              params: {
-                projectId,
-                returnTo: `/(tabs)/projects/${projectId}`,
-              },
-            })
-          }
-          activeOpacity={0.75}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 6,
-            backgroundColor: "#FFBB39",
-            paddingHorizontal: 14,
-            paddingVertical: 9,
-            borderRadius: 12,
-          }}
-        >
-          <Plus size={15} color="#16130E" strokeWidth={2.5} />
-          <Text
-            style={{
-              fontFamily: "PlusJakartaSans_700Bold",
-              fontSize: 10,
-              color: "#16130E",
-            }}
-          >
-            {t("collaboration.invite", "Invite Member")}
-          </Text>
-          </TouchableOpacity>
+          {isLead ? (
+            <TouchableOpacity
+              onPress={() =>
+                router.push({
+                  pathname: "/invite",
+                  params: {
+                    projectId,
+                    returnTo: `/(tabs)/projects/${projectId}`,
+                  },
+                })
+              }
+              activeOpacity={0.75}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                backgroundColor: "#FFBB39",
+                paddingHorizontal: 14,
+                paddingVertical: 9,
+                borderRadius: 12,
+              }}
+            >
+              <Plus size={15} color="#16130E" strokeWidth={2.5} />
+              <Text
+                style={{
+                  fontFamily: "PlusJakartaSans_700Bold",
+                  fontSize: 10,
+                  color: "#16130E",
+                }}
+              >
+                {t("collaboration.invite", "Invite Member")}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </View>
 

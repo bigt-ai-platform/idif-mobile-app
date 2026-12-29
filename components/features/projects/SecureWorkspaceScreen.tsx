@@ -1,5 +1,5 @@
 import { T } from '@/components/ui/T';
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
   StatusBar,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import {
   ChevronLeft,
   CheckCircle2,
@@ -26,6 +26,12 @@ import { useIdifState } from "@/hooks/useIdifState";
 import { isBackendLive } from '@/services/backend/config';
 import { listGroupMessages, sendGroupMessage } from '@/services/chatService';
 import { useToast } from "@/hooks";
+import {
+  listWorkspaceProjects,
+  mergeWorkspaceNotes,
+  selectWorkspaceProject,
+  type WorkspaceNote,
+} from "@/utils/workspace";
 
 interface TaskItem {
   id: string;
@@ -35,12 +41,21 @@ interface TaskItem {
   assignee: string;
 }
 
-interface MessageItem {
-  senderDid: string;
-  senderName: string;
-  senderRole: string;
-  message: string;
-  timestamp: string;
+type MessageItem = WorkspaceNote;
+
+function rowToNote(row: {
+  from: string;
+  body?: string;
+  ts: number;
+  retracted?: boolean;
+}): MessageItem {
+  return {
+    senderDid: row.from,
+    senderName: row.from.slice(0, 18),
+    senderRole: "Member",
+    message: row.retracted ? "Message retracted" : row.body || "[encrypted envelope]",
+    timestamp: new Date(row.ts).toISOString(),
+  };
 }
 
 function formatTimer(totalSeconds: number): string {
@@ -58,50 +73,79 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
     projectId?: string;
   }>();
   const activeDid = useAuthStore((s) => s.activeDid);
+  const walletLocked = useAuthStore((s) => s.walletLocked);
   const idifState = useIdifState();
   const scrollViewRef = useRef<ScrollView>(null);
+  const pendingNotesRef = useRef<MessageItem[]>([]);
 
-  const ownedProject = idifState.projects.find(
-    (project) =>
-      project.ownerDid === activeDid ||
-      idifState.members.some(
-        (member) => member.groupId === project.groupId && member.did === activeDid,
-      ),
+  const workspaceProjects = useMemo(
+    () =>
+      listWorkspaceProjects(idifState.projects, idifState.members, activeDid),
+    [idifState.projects, idifState.members, activeDid],
   );
-  const projectId = params.projectId || ownedProject?.groupId || ownedProject?.id;
+  const [pickedProjectId, setPickedProjectId] = useState<string>("");
+  const requestedProjectId =
+    typeof params.projectId === "string" ? params.projectId : "";
+  const selectedProject = useMemo(
+    () =>
+      selectWorkspaceProject(
+        workspaceProjects,
+        pickedProjectId || requestedProjectId,
+      ),
+    [workspaceProjects, pickedProjectId, requestedProjectId],
+  );
+  const projectId =
+    selectedProject?.groupId ||
+    selectedProject?.id ||
+    requestedProjectId;
 
   const [seconds, setSeconds] = useState(0);
   const [sessionActive, setSessionActive] = useState(true);
+  const [clockingOut, setClockingOut] = useState(false);
   const [noteInput, setNoteInput] = useState("");
 
   const [tasks, setTasks] = useState<TaskItem[]>([]);
 
   const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [messagesProjectId, setMessagesProjectId] = useState<string>("");
   const [messagesError, setMessagesError] = useState<string | null>(null);
+  const activeMessages =
+    messagesProjectId === projectId ? messages : [];
+  const activeMessagesError =
+    messagesProjectId === projectId ? messagesError : null;
+
+  const loadMessages = useCallback(async () => {
+    if (!isBackendLive || !projectId) return;
+    try {
+      const rows = await listGroupMessages(projectId);
+      setMessagesProjectId(projectId);
+      setMessagesError(null);
+      setMessages(
+        mergeWorkspaceNotes(rows.map(rowToNote), pendingNotesRef.current),
+      );
+    } catch (error) {
+      setMessagesProjectId(projectId);
+      setMessagesError(
+        error instanceof Error ? error.message : "Could not load session notes.",
+      );
+    }
+  }, [projectId]);
 
   useEffect(() => {
+    pendingNotesRef.current = [];
     if (!isBackendLive || !projectId) return;
-    let cancelled = false;
-    listGroupMessages(projectId)
-      .then((rows) => {
-        if (cancelled) return;
-        setMessagesError(null);
-        setMessages(rows.map((row) => ({
-          senderDid: row.from,
-          senderName: row.from.slice(0, 18),
-          senderRole: 'Member',
-          message: row.retracted ? 'Message retracted' : row.body || '[encrypted envelope]',
-          timestamp: new Date(row.ts).toISOString(),
-        })));
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        setMessagesError(
-          error instanceof Error ? error.message : 'Could not load session notes.',
-        );
-      });
-    return () => { cancelled = true; };
-  }, [projectId]);
+    void loadMessages();
+    const interval = setInterval(() => {
+      void loadMessages();
+    }, 8000);
+    return () => clearInterval(interval);
+  }, [projectId, loadMessages]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isBackendLive && projectId) void loadMessages();
+    }, [loadMessages, projectId]),
+  );
 
   // Timer ticker
   useEffect(() => {
@@ -128,6 +172,7 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
   };
 
   const handleClockOut = async () => {
+    if (clockingOut || !sessionActive) return;
     if (!projectId) {
       toast.show(
         "Open a project workspace before sealing a session.",
@@ -135,13 +180,22 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
       );
       return;
     }
+    if (walletLocked) {
+      router.push(
+        `/wallet-locked?returnTo=${encodeURIComponent(`/space?projectId=${projectId}`)}` as never,
+      );
+      return;
+    }
+    setClockingOut(true);
     try {
-      setSessionActive(false);
+      // The backend rejects worklogs under 0.01 h (36 s); keep a quick test
+      // session recordable instead of failing after the timer is stopped.
+      const hours = Math.max(0.01, Number((seconds / 3600).toFixed(2)));
       await chainService.anchor(
         "worklog",
         {
           projectId,
-          hours: Number((seconds / 3600).toFixed(2)),
+          hours,
           desc: "Workspace session recorded",
           periodStart: new Date(Date.now() - seconds * 1000).toISOString(),
           periodEnd: new Date().toISOString(),
@@ -150,46 +204,76 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
         },
         { from: activeDid, to: projectId },
       );
+      setSessionActive(false);
       toast.show(
         "Session recorded. Worklog submitted to the ledger.",
         "success",
       );
     } catch (e) {
+      if (e instanceof Error && e.message === "WALLET_LOCKED") {
+        router.push(
+          `/wallet-locked?returnTo=${encodeURIComponent(`/space?projectId=${projectId}`)}` as never,
+        );
+        return;
+      }
       toast.show(
         e instanceof Error ? e.message : "Unable to seal session — please try again",
         "error",
       );
+    } finally {
+      setClockingOut(false);
     }
   };
 
   const handleSendNote = async () => {
     if (!noteInput.trim()) return;
+    if (!projectId) {
+      toast.show("Select a project workspace before posting a note.", "error");
+      return;
+    }
     const text = noteInput.trim();
     setNoteInput("");
+    const localNote: MessageItem = {
+      senderDid: activeDid,
+      senderName: "You",
+      senderRole: "Member",
+      message: text,
+      timestamp: new Date().toISOString(),
+      pending: true,
+    };
+    if (!isBackendLive) {
+      setMessagesProjectId(projectId);
+      setMessages((prev) => [...prev, localNote]);
+    } else {
+      pendingNotesRef.current = [...pendingNotesRef.current, localNote];
+      setMessagesProjectId(projectId);
+      setMessages((prev) => [...prev, localNote]);
+    }
     try {
       if (isBackendLive && projectId) {
         await sendGroupMessage(projectId, text);
-        const rows = await listGroupMessages(projectId);
-        setMessages(rows.map((row) => ({
-          senderDid: row.from,
-          senderName: row.from.slice(0, 18),
-          senderRole: 'Member',
-          message: row.retracted ? 'Message retracted' : row.body || '[encrypted envelope]',
-          timestamp: new Date(row.ts).toISOString(),
-        })));
-      } else {
-        setMessages((prev) => [...prev, {
-          senderDid: activeDid,
-          senderName: "You",
-          senderRole: "Collaborator",
-          message: text,
-          timestamp: new Date().toISOString(),
-        }]);
+        await loadMessages();
       }
       setTimeout(() => {
         scrollViewRef.current?.scrollToEnd({ animated: true });
       }, 120);
     } catch (error) {
+      pendingNotesRef.current = pendingNotesRef.current.filter(
+        (note) =>
+          !(
+            note.timestamp === localNote.timestamp &&
+            note.message === localNote.message
+          ),
+      );
+      setMessages((prev) =>
+        prev.filter(
+          (note) =>
+            !(
+              note.timestamp === localNote.timestamp &&
+              note.message === localNote.message
+            ),
+        ),
+      );
       toast.show(error instanceof Error ? error.message : 'Could not send message', 'error');
       setNoteInput(text);
     }
@@ -265,7 +349,7 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
               color: "#A39B8F",
             }}
           >
-            {ownedProject?.title ?? "Project workspace"}
+            {selectedProject?.title ?? "Project workspace"}
           </Text>
         </View>
 
@@ -305,6 +389,45 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
         }}
         style={{ flex: 1 }}
       >
+        {workspaceProjects.length > 1 && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8 }}
+          >
+            {workspaceProjects.map((project) => {
+              const id = project.groupId || project.id;
+              const isSelected = selectedProject?.id === project.id;
+              return (
+                <TouchableOpacity
+                  key={project.id}
+                  onPress={() => setPickedProjectId(id)}
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 7,
+                    borderRadius: 10,
+                    backgroundColor: isSelected ? "#E0A01B" : "#1E1B16",
+                    borderWidth: 1,
+                    borderColor: isSelected ? "#E0A01B" : "#35302A",
+                  }}
+                >
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontFamily: "Inter_600SemiBold",
+                      fontSize: 12,
+                      color: isSelected ? "#14110C" : "#D5C4AE",
+                      maxWidth: 180,
+                    }}
+                  >
+                    {project.title}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        )}
+
         {/* Active Session & Live Accrual Card */}
         <View
           style={{
@@ -418,7 +541,7 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
                   color: "#FFFFFF",
                 }}
               >
-                {ownedProject?.title ?? "No project"}
+                {selectedProject?.title ?? "No project"}
               </Text>
               <Text
                 style={{
@@ -433,10 +556,11 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
           {/* Primary Action Button */}
           <TouchableOpacity
             onPress={handleClockOut}
-            disabled={!sessionActive}
+            disabled={!sessionActive || clockingOut}
             activeOpacity={0.8}
             style={{
-              backgroundColor: sessionActive ? "#E0A01B" : "#35302A",
+              backgroundColor:
+                sessionActive && !clockingOut ? "#E0A01B" : "#35302A",
               paddingVertical: 14,
               borderRadius: 12,
               alignItems: "center",
@@ -447,12 +571,15 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
               style={{
                 fontFamily: "PlusJakartaSans_700Bold",
                 fontSize: 14,
-                color: sessionActive ? "#14110C" : "#A39B8F",
+                color:
+                  sessionActive && !clockingOut ? "#14110C" : "#A39B8F",
               }}
             >
-              {sessionActive
-                ? "End Session & Record Worklog"
-                : "Session Sealed & Anchored"}
+              {clockingOut
+                ? "Recording worklog…"
+                : sessionActive
+                  ? "End Session & Record Worklog"
+                  : "Session Sealed & Anchored"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -591,20 +718,20 @@ export default function SecureWorkspaceScreen(): React.JSX.Element {
               letterSpacing: 1.2,
             }}
           >
-            Verified Session Notes ({messages.length})
+            Verified Session Notes ({activeMessages.length})
           </Text>
 
-          {messagesError && (
+          {activeMessagesError && (
             <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: '#FFB4AB' }}>
-              {messagesError}
+              {activeMessagesError}
             </Text>
           )}
-          {!messagesError && messages.length === 0 && (
+          {!activeMessagesError && activeMessages.length === 0 && (
             <Text style={{ fontFamily: 'Inter_400Regular', fontSize: 12, color: '#A39B8F' }}><T k="auto.b4a9d3f67a">{"No session notes yet."}</T></Text>
           )}
 
           <View style={{ gap: 10 }}>
-            {messages.map((m, idx) => {
+            {activeMessages.map((m, idx) => {
               const isSelf = m.senderDid === activeDid;
               return (
                 <View

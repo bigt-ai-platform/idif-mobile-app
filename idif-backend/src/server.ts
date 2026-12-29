@@ -44,6 +44,124 @@ const CONFIRM_SERVICE = process.env.IDIF_CONFIRM_SERVICE === '1';
 const REQUIRE_CHAIN_CONFIRMATION = process.env.IDIF_CONFIRM_REQUIRE_CHAIN === '1';
 const KYC_ISSUER = process.env.KYC_ISSUER ?? 'did:web:kyc.idif.local';
 const KYC_PROVIDER_URL = process.env.KYC_PROVIDER_URL ?? '';
+
+interface PushMessage {
+  title: string;
+  body: string;
+  data?: Record<string, unknown>;
+}
+
+/** Deliver an Expo push message to every device token registered for one DID. */
+async function sendPushToDid(
+  store: IdifStore,
+  did: string,
+  message: PushMessage,
+): Promise<{ sent: number; providerStatus?: number }> {
+  if (!isValidDid(did)) return { sent: 0 };
+  const tokens = await store.pushTokens(did);
+  if (tokens.length === 0) return { sent: 0 };
+  try {
+    const res = await fetch('https://exp.host/--/api/v2/push/send', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(
+        tokens.map((to) => ({
+          to,
+          title: message.title,
+          body: message.body,
+          data: message.data,
+        })),
+      ),
+    });
+    return { sent: tokens.length, providerStatus: res.status };
+  } catch {
+    // Push delivery is best-effort; callers must not fail the record write.
+    return { sent: 0 };
+  }
+}
+
+function shortDidLabel(did: string): string {
+  const suffix = did.slice(-4);
+  return suffix ? `Member ${suffix}` : 'A collaborator';
+}
+
+/**
+ * Push notifications for collaboration records. The inbox projections provide
+ * the in-app fallback; push wakes up collaborators who are not in the app.
+ */
+async function notifyRecordPush(
+  store: IdifStore,
+  record: Record<string, unknown>,
+): Promise<void> {
+  const type = String(record.type ?? '');
+  if (type === 'social.group-invite') {
+    const groupId = String(record.groupId ?? '');
+    if (!/^[0-9a-f]{64}$/.test(groupId)) return;
+    const status = String(record.status ?? 'pending');
+    const invitee = String(record.inviteeDid ?? record.to ?? '');
+    const inviter = String(record.from ?? '');
+    const detail = await store
+      .projectDetail(groupId, inviter || undefined)
+      .catch(() => null);
+    const title = detail?.project.title ?? 'a project';
+    if (status === 'pending') {
+      await sendPushToDid(store, invitee, {
+        title: 'Collaboration invitation',
+        body: `You were invited to "${title}" workspace`,
+        data: {
+          route: `/join/${groupId}`,
+          groupId,
+          projectId: groupId,
+        },
+      });
+      return;
+    }
+    if (status === 'accepted') {
+      const invites = await store.invitesForProject(groupId).catch(() => []);
+      const pending = [...invites]
+        .reverse()
+        .find(
+          (invite) =>
+            String(invite.record.inviteeDid ?? invite.record.to ?? '') ===
+              invitee && String(invite.record.status ?? '') === 'pending',
+        );
+      const leadDid = pending?.record.from ? String(pending.record.from) : '';
+      if (!leadDid || leadDid === invitee) return;
+      await sendPushToDid(store, leadDid, {
+        title: 'Invitation accepted',
+        body: `${shortDidLabel(invitee)} joined "${title}"`,
+        data: {
+          route: `/(tabs)/projects/${groupId}/team`,
+          groupId,
+          projectId: groupId,
+        },
+      });
+    }
+    return;
+  }
+
+  if (type === 'social.worklog') {
+    const projectId = String(record.to ?? '');
+    const contributor = String(record.from ?? '');
+    if (!/^[0-9a-f]{64}$/.test(projectId)) return;
+    const detail = await store
+      .projectDetail(projectId, contributor || undefined)
+      .catch(() => null);
+    const owner = detail?.project.owner;
+    if (!owner || owner === contributor) return;
+    const hours = Number(record.hours ?? 0);
+    await sendPushToDid(store, owner, {
+      title: 'Worklog submitted',
+      body: `${shortDidLabel(contributor)} logged ${hours.toFixed(2)} h on "${detail.project.title}"`,
+      data: {
+        route: `/(tabs)/projects/${projectId}/team`,
+        groupId: projectId,
+        projectId,
+      },
+    });
+  }
+}
+
 export function buildServer(store: IdifStore) {
   const app = Fastify({ logger: process.env.IDIF_LOG === '1' });
 
@@ -616,6 +734,19 @@ export function buildServer(store: IdifStore) {
       return reply.code(429).send({ error: 'too many events' });
     }
     const result = await store.apply(request.body as never);
+    if (result.applied) {
+      try {
+        const memo = (request.body as { memoValue?: unknown })?.memoValue;
+        const record = typeof memo === 'string' ? JSON.parse(memo) : null;
+        if (record && typeof record === 'object') {
+          void notifyRecordPush(store, record as Record<string, unknown>).catch(
+            () => undefined,
+          );
+        }
+      } catch {
+        // Notification fan-out must never reject an accepted record.
+      }
+    }
     return reply.code(result.applied ? 201 : 422).send(result);
   });
 
@@ -1161,14 +1292,11 @@ export function buildServer(store: IdifStore) {
     if (!title || title.length > 200 || !body || body.length > 1000) {
       return reply.code(400).send({ error: 'title/body required' });
     }
-    const tokens = await store.pushTokens(did);
-    if (tokens.length === 0) return { sent: 0 };
-    const res = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body: JSON.stringify(tokens.map((to) => ({ to, title, body, data: request.body?.data }))),
+    return sendPushToDid(store, did, {
+      title,
+      body,
+      data: request.body?.data,
     });
-    return { sent: tokens.length, providerStatus: res.status };
   });
 
   app.get<{

@@ -486,6 +486,27 @@ export function buildState(records: SignedRecord[]): ProjectedState {
       });
     });
 
+  // Worklog notifications: tell the project lead when a collaborator seals a
+  // Secure Workspace session.
+  accepted
+    .filter((r): r is SignedRecord<'worklog'> => r.type === 'worklog')
+    .forEach((r) => {
+      const project = projects.find(
+        (p) => p.groupId === r.payload.projectId || p.id === r.payload.projectId,
+      );
+      if (!project || project.ownerDid === r.from) return;
+      notifications.push({
+        id: `worklog-${r.txid}`,
+        title: 'Worklog submitted',
+        body: `${shortDid(r.from)} logged ${Number(r.payload.hours).toFixed(2)} h on "${project.title}"`,
+        ts: r.ts,
+        forDid: project.ownerDid,
+        type: 'worklog',
+        targetRoute: `/(tabs)/projects/${project.id}/team`,
+        groupId: project.groupId,
+      });
+    });
+
   return {
     ipAssets, currentOwnerByIpId, projects, members, worklogs, payouts, campaigns, pledges: allPledges,
     milestones, campaignUpdates, subscriptions: accepted.filter((r): r is SignedRecord<'subscription'> => r.type === 'subscription' && r.status === 'confirmed'),

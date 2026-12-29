@@ -157,6 +157,7 @@ export default function WalletLockedRoute() {
           "/legal",
           "/search",
           "/ledger",
+          "/space",
           "/c",
         ];
         const target = allowed.find(
