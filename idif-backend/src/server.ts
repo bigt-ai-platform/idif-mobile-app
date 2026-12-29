@@ -16,6 +16,15 @@ import { bearerDid } from './session.ts';
 import { chainRelayFromEnv } from './chain.ts';
 import { paymentVerifierFromEnv } from './payments.ts';
 import { parseCrashReport } from './crash.ts';
+import { usdPerEth, USD_PER_BIG } from './rates.ts';
+import {
+  createStripePledgeIntent,
+  getStripePledgeIntent,
+  handleStripePledgeWebhook,
+  stripeErrorResponse,
+  stripePledgeConfig,
+  stripePledgesEnabled,
+} from './stripePledges.ts';
 import {
   approveEquityToken,
   equityIssueMessage,
@@ -164,6 +173,22 @@ async function notifyRecordPush(
 
 export function buildServer(store: IdifStore) {
   const app = Fastify({ logger: process.env.IDIF_LOG === '1' });
+
+  // Preserve the exact request bytes for Stripe webhook signature
+  // verification while still handing routes a parsed JSON body.
+  app.addContentTypeParser('application/json', { parseAs: 'buffer' }, (request, body, done) => {
+    const raw = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''));
+    (request as unknown as { rawBody?: Buffer }).rawBody = raw;
+    if (raw.length === 0) {
+      done(null, {});
+      return;
+    }
+    try {
+      done(null, JSON.parse(raw.toString('utf8')));
+    } catch (error) {
+      done(error as Error, undefined);
+    }
+  });
 
   app.addHook('onRequest', async (request, reply) => {
     const origin = request.headers.origin;
@@ -1488,6 +1513,21 @@ export function buildServer(store: IdifStore) {
     },
   );
 
+  /** Payment methods and pricing the app shows on the pledge sheet. */
+  app.get('/funding/config', async () => {
+    const config = stripePledgeConfig();
+    return {
+      stripeEnabled: stripePledgesEnabled(),
+      stripeCurrency: config.currency,
+      stripeFeeBps: config.feeBps,
+      stripeFeeFixedCents: config.feeFixedCents,
+      stripeMinUsd: config.minUsd,
+      stripeMaxUsd: config.maxUsd,
+      usdPerBig: USD_PER_BIG,
+      usdPerEth: await usdPerEth(),
+    };
+  });
+
   app.get<{ Params: { id: string } }>('/campaigns/:id', async (request, reply) => {
     const id = request.params.id;
     if (!/^[0-9a-zA-Z_-]{1,128}$/.test(id)) return reply.code(400).send({ error: 'invalid campaign id' });
@@ -1500,6 +1540,77 @@ export function buildServer(store: IdifStore) {
     const viewer = bearerDid(request.headers);
     if (!viewer) return reply.code(401).send({ error: 'authentication required' });
     return { items: await store.pledgesByBacker(viewer) };
+  });
+
+  /**
+   * Create (or reuse) a Stripe Checkout Session for a campaign pledge. The
+   * response carries the hosted URL; the pledge itself is written only by the
+   * signature-verified webhook.
+   */
+  app.post<{
+    Body?: { campaignId?: string; amount?: number; anon?: boolean; units?: number | null };
+  }>('/pledges/stripe/intents', async (request, reply) => {
+    const backerDid = bearerDid(request.headers);
+    if (!backerDid) return reply.code(401).send({ error: 'authentication required' });
+    try {
+      const result = await createStripePledgeIntent({
+        store,
+        backerDid,
+        campaignId: String(request.body?.campaignId ?? ''),
+        amount: Number(request.body?.amount),
+        anon: request.body?.anon === true,
+        units: request.body?.units ?? null,
+      });
+      return result;
+    } catch (error) {
+      const mapped = stripeErrorResponse(error);
+      return reply.code(mapped.status).send(mapped.body);
+    }
+  });
+
+  /** Poll one Stripe pledge request while the payer completes checkout. */
+  app.get<{ Params: { id: string } }>(
+    '/pledges/stripe/intents/:id',
+    async (request, reply) => {
+      const backerDid = bearerDid(request.headers);
+      if (!backerDid) return reply.code(401).send({ error: 'authentication required' });
+      try {
+        const intent = await getStripePledgeIntent({
+          store,
+          backerDid,
+          intentId: request.params.id,
+        });
+        return { intent };
+      } catch (error) {
+        const mapped = stripeErrorResponse(error);
+        return reply.code(mapped.status).send(mapped.body);
+      }
+    },
+  );
+
+  /**
+   * Stripe webhook. Signature verification uses the untouched request bytes
+   * captured by the JSON content parser above.
+   */
+  app.post('/pledges/stripe/webhook', async (request, reply) => {
+    const rawBody =
+      (request as unknown as { rawBody?: Buffer }).rawBody ??
+      Buffer.from(typeof request.body === 'string' ? request.body : JSON.stringify(request.body ?? {}));
+    const signature =
+      typeof request.headers['stripe-signature'] === 'string'
+        ? request.headers['stripe-signature']
+        : undefined;
+    try {
+      const result = await handleStripePledgeWebhook({
+        store,
+        rawBody,
+        signature,
+      });
+      return reply.code(200).send(result);
+    } catch (error) {
+      const mapped = stripeErrorResponse(error);
+      return reply.code(mapped.status).send(mapped.body);
+    }
   });
 
   /**

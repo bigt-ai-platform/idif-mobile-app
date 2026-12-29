@@ -16,6 +16,7 @@ export interface ProjectedCampaign {
   story?: string;
   coverUrl?: string;
   receiveAddress?: string;
+  receiveEthAddress?: string;
   tokenId?: string;
   equityStatus?: string;
   tokenApproved?: boolean;
@@ -218,7 +219,9 @@ export function buildState(records: SignedRecord[]): ProjectedState {
         id: r.to, projectId: r.payload.projectId, title: r.payload.title, model: r.payload.model,
         goal: r.payload.goal, currency: r.payload.currency, valueUsd: r.payload.valueUsd ?? r.payload.goal,
         deadline: r.payload.deadline, termsCid: r.payload.termsCid, status: isClosed ? 'closed' : 'open',
-        story: r.payload.story, coverUrl: r.payload.coverUrl, receiveAddress: r.payload.receiveAddress,
+        story: r.payload.story, coverUrl: r.payload.coverUrl,
+        receiveAddress: r.payload.receiveAddress,
+        receiveEthAddress: r.payload.receiveEthAddress,
         tokenId: r.payload.tokenId, equityStatus: r.payload.equityStatus,
         tokenApproved: r.payload.tokenApproved, creatorDid: r.from, raised, pending, backersCount,
         progressPercent, isExpired, daysLeft: getDaysLeft(r.payload.deadline), closedReason, txid: r.txid,

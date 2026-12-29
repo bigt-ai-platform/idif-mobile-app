@@ -316,6 +316,13 @@ export default function CampaignDetailScreen(): React.JSX.Element {
           value={campaign.receiveAddress || campaign.creatorDid}
           truncateLength={8}
         />
+        {campaign.receiveEthAddress ? (
+          <CopyRow
+            label="ETH Destination Address"
+            value={campaign.receiveEthAddress}
+            truncateLength={8}
+          />
+        ) : null}
 
         {/* Sections: About, Milestones, Updates, Supporters */}
         <CampaignDetailSections

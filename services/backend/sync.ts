@@ -324,6 +324,7 @@ function campaignRecords(
         termsCid: campaign.summaryCid ?? '',
         status: campaign.status === 'open' ? 'open' : 'closed',
         receiveAddress: campaign.receiveAddress ?? undefined,
+        receiveEthAddress: campaign.receiveEthAddress ?? undefined,
         tokenId: campaign.tokenId ?? undefined,
         equityStatus: campaign.equityStatus ?? undefined,
         tokenApproved: campaign.tokenApproved,

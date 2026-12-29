@@ -6,10 +6,15 @@ import type { SignedRecord, CampaignModel } from '@/types/records';
 import { isBackendLive } from './backend/config';
 import {
   createCampaign as createLiveCampaign,
+  createStripePledgeIntent as createStripeIntentApi,
+  getFundingPaymentConfig,
+  getStripePledgeIntent as getStripeIntentApi,
   pledgeCampaign as pledgeLiveCampaign,
   postCampaignUpdate as postLiveCampaignUpdate,
   submitCampaignMilestone as submitLiveMilestone,
   getCampaign as getLiveCampaign,
+  type FundingPaymentConfigDto,
+  type StripePledgeIntentDto,
 } from './backend/api';
 import { syncBackendState } from './backend/sync';
 import { randomHex, uploadBlob } from './backend/records';
@@ -17,6 +22,8 @@ import { ensureIdentity } from './backend/identity';
 import { utf8 } from './backend/did';
 import { signAndIssueEquity } from './equityClient';
 import { useWalletStore } from '@/store/walletStore';
+import { USD_PER_BIG } from '@/constants/config';
+import { centsForBig, grossUpChargeCents } from '@/utils/ethAmount';
 
 export type PledgeSubmission =
   | { status: 'settled'; txid: string; txRef: string; verifiedAt: string }
@@ -68,6 +75,7 @@ export const campaignService = {
     story?: string;
     coverUrl?: string;
     receiveAddress?: string;
+    receiveEthAddress?: string;
     tokenId?: string;
     milestones: { title: string; amount: number }[];
   }, fromDid: string): Promise<string> {
@@ -87,6 +95,7 @@ export const campaignService = {
               deadline: data.deadline,
               milestones: data.milestones,
               receiveAddress: data.receiveAddress ?? '',
+              receiveEthAddress: data.receiveEthAddress ?? '',
               terms: data.termsCid,
             }),
           ),
@@ -111,6 +120,7 @@ export const campaignService = {
         valueUsd: data.valueUsd,
         tokenId: isEquity ? undefined : data.tokenId,
         receiveAddress: data.receiveAddress,
+        receiveEthAddress: data.receiveEthAddress,
         // An app project id that is a real group id links the campaign to it.
         groupId: /^[0-9a-f]{64}$/.test(data.projectId) ? data.projectId : undefined,
         summaryCid: termsCid,
@@ -159,6 +169,7 @@ export const campaignService = {
         story: data.story,
         coverUrl: data.coverUrl,
         receiveAddress: data.receiveAddress,
+        receiveEthAddress: data.receiveEthAddress,
         tokenId: data.tokenId,
         equityStatus: mockEquity ? 'approved' : undefined,
         tokenApproved: mockEquity ? true : undefined,
@@ -339,16 +350,25 @@ export const campaignService = {
       transactionId: string;
       memo: string;
       recipientAddress: string;
+      method?: 'BIG' | 'ETH';
+      ethAmount?: string;
     },
     fromDid: string,
   ): Promise<PledgeSubmission> {
-    const verification = await settlementService.verify({
-      txRef: data.transactionId,
-      toAddress: data.recipientAddress,
-      token: data.currency,
-      amount: data.amount,
-      memo: data.memo,
-    });
+    const verification =
+      data.method === 'ETH'
+        ? await settlementService.verifyEth({
+            txRef: data.transactionId,
+            toAddress: data.recipientAddress,
+            amountEth: data.ethAmount ?? '0',
+          })
+        : await settlementService.verify({
+            txRef: data.transactionId,
+            toAddress: data.recipientAddress,
+            token: data.currency,
+            amount: data.amount,
+            memo: data.memo,
+          });
 
     if (!verification.settled) {
       return {
@@ -418,5 +438,114 @@ export const campaignService = {
   /** Live: read the campaign's projected backers/milestones for a detail view. */
   async getLiveDetail(campaignId: string) {
     return getLiveCampaign(campaignId);
+  },
+
+  /** Payment methods and USD/ETH pricing for the pledge sheet. */
+  async getPaymentConfig(): Promise<FundingPaymentConfigDto> {
+    const fallback: FundingPaymentConfigDto = {
+      // Demo/mock builds show the card method so the flow can be exercised
+      // without a live Stripe account. Production live builds require keys.
+      stripeEnabled: !isBackendLive,
+      stripeCurrency: 'usd',
+      stripeFeeBps: 300,
+      stripeFeeFixedCents: 25,
+      stripeMinUsd: 1,
+      stripeMaxUsd: 10000,
+      usdPerBig: USD_PER_BIG,
+      usdPerEth: 3000,
+    };
+    if (!isBackendLive) return fallback;
+    try {
+      return await getFundingPaymentConfig();
+    } catch {
+      return fallback;
+    }
+  },
+
+  /**
+   * Start a Stripe card pledge. Live mode returns the hosted Checkout URL and
+   * the pledge is written only after Stripe's verified webhook; mock mode
+   * returns a local placeholder intent.
+   */
+  async createStripePledgeIntent(
+    data: { campaignId: string; amount: number; anon: boolean; units?: number },
+    _fromDid: string,
+  ): Promise<StripePledgeIntentDto> {
+    if (isBackendLive) {
+      const res = await createStripeIntentApi({
+        campaignId: data.campaignId,
+        amount: data.amount,
+        anon: data.anon,
+        units: data.units ?? null,
+      });
+      return res.intent;
+    }
+    const amountCents = centsForBig(data.amount);
+    const totalCents = grossUpChargeCents(amountCents, 300, 25);
+    const id = `sim-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const now = new Date();
+    return {
+      id,
+      status: 'pending',
+      amount: data.amount,
+      currency: 'BIG',
+      fiatCurrency: 'usd',
+      amountCents,
+      feeCents: totalCents - amountCents,
+      totalCents,
+      checkoutUrl: null,
+      checkoutSessionId: null,
+      txRef: `stripe-intent:${id}`,
+      expiresAt: new Date(now.getTime() + 60 * 60_000).toISOString(),
+      paidAt: null,
+      createdAt: now.toISOString(),
+    };
+  },
+
+  /**
+   * Poll a Stripe pledge request. Once the webhook has verified the payment,
+   * refresh the campaign projection so the settled pledge appears.
+   */
+  async pollStripePledge(
+    intentId: string,
+    fromDid: string,
+  ): Promise<{ intent: StripePledgeIntentDto; submission: PledgeSubmission | null }> {
+    const res = await getStripeIntentApi(intentId);
+    const intent = res.intent;
+    if (intent.status === 'paid') {
+      await syncBackendState(fromDid).catch((error) =>
+        console.warn('backend sync failed', error),
+      );
+      return {
+        intent,
+        submission: {
+          status: 'settled',
+          txid: `stripe:${intent.id}`,
+          txRef: intent.txRef,
+          verifiedAt: intent.paidAt ?? new Date().toISOString(),
+        },
+      };
+    }
+    if (intent.status === 'expired') {
+      return {
+        intent,
+        submission: {
+          status: 'failed',
+          txRef: intent.txRef,
+          reason: 'The card payment session expired. Start a new card pledge.',
+        },
+      };
+    }
+    if (intent.status === 'refunded' || intent.status === 'disputed') {
+      return {
+        intent,
+        submission: {
+          status: 'failed',
+          txRef: intent.txRef,
+          reason: `The card payment was ${intent.status}.`,
+        },
+      };
+    }
+    return { intent, submission: null };
   },
 };

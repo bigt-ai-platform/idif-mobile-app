@@ -258,6 +258,7 @@ export default function SupportCampaignScreen(): React.JSX.Element {
           amount={amount}
           currency={campaign.currency}
           recipientAddress={campaign.receiveAddress || campaign.creatorDid}
+          ethRecipientAddress={campaign.receiveEthAddress || undefined}
           onSuccess={() => {
             setActivePayment(null);
             router.replace(`/funding/campaign/${campaign.id}` as any);

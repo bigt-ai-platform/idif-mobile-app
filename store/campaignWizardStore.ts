@@ -17,6 +17,7 @@ export interface CampaignWizardDraft {
   goal: number;
   days: number;
   address: string;
+  ethAddress: string;
   story: string;
   coverUrl: string;
   milestones: CampaignWizardMilestone[];
@@ -30,6 +31,7 @@ export const EMPTY_CAMPAIGN_WIZARD_DRAFT: CampaignWizardDraft = {
   goal: 20000,
   days: 30,
   address: '',
+  ethAddress: '',
   story: '',
   coverUrl: '',
   milestones: [],
@@ -71,8 +73,15 @@ export const useCampaignWizardStore = create<CampaignWizardState>()(
     }),
     {
       name: 'idif-campaign-wizard',
-      version: 1,
+      version: 2,
       storage: createJSONStorage(() => AsyncStorage),
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as Partial<CampaignWizardState>;
+        return {
+          ...state,
+          draft: { ...EMPTY_CAMPAIGN_WIZARD_DRAFT, ...(state.draft ?? {}) },
+        } as CampaignWizardState;
+      },
       partialize: (state) => ({
         draft: state.draft,
         pendingConfirm: state.pendingConfirm,

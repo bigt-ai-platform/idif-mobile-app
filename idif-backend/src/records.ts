@@ -430,6 +430,13 @@ function validateShape(r: SocialRecord): { ok: true } | { ok: false; error: stri
       if (r.receiveAddress !== undefined && !stringWithin(r.receiveAddress, 1, 256)) {
         return { ok: false, error: 'invalid receiveAddress' };
       }
+      if (
+        r.receiveEthAddress !== undefined &&
+        (typeof r.receiveEthAddress !== 'string' ||
+          !/^0x[0-9a-fA-F]{40}$/.test(r.receiveEthAddress.trim()))
+      ) {
+        return { ok: false, error: 'invalid receiveEthAddress' };
+      }
       return { ok: true };
     }
     case 'social.campaign-update': {

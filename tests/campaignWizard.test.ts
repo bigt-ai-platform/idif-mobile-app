@@ -18,6 +18,7 @@ describe('campaign wizard draft store', () => {
       goal: 25000,
       days: 60,
       address: 'did:key:z6Mkaddress',
+      ethAddress: '0x7A3f9b2D1e4C8f6a0B5d7E9c1F3a5B7d9C1e3F5a',
       story:
         'A closed-loop water recycling unit for apartment buildings with a measurable pilot.',
       coverUrl: 'file://cover.jpg',
@@ -30,6 +31,7 @@ describe('campaign wizard draft store', () => {
     expect(draft.title).toBe('AquaLoop round');
     expect(draft.goal).toBe(25000);
     expect(draft.days).toBe(60);
+    expect(draft.ethAddress).toBe('0x7A3f9b2D1e4C8f6a0B5d7E9c1F3a5B7d9C1e3F5a');
     expect(draft.milestones).toEqual([{ title: 'Pilot build', amount: 12000 }]);
     expect(draft.step).toBe(4);
   });

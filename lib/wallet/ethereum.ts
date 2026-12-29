@@ -46,3 +46,37 @@ export function ethereumAddressFromPrivateKey(privateKeyHex: string): string {
   ethereumAddressCache.set(cacheKey, address);
   return address;
 }
+
+interface WalletKeyLike {
+  privateKey?: string;
+  role?: string;
+  keyType?: string;
+}
+
+interface WalletLike {
+  wallet?: WalletKeyLike | null;
+  keys?: WalletKeyLike[] | null;
+}
+
+/**
+ * Ethereum receive address for a wallet file, or "" when it has no EC key.
+ * BIGT-AI PQ keys have no secp256k1 point and therefore no ETH address.
+ */
+export function ethereumAddressFromWallet(wallet: WalletLike | null | undefined): string {
+  if (!wallet) return '';
+  const candidates = [wallet.wallet, ...(wallet.keys ?? [])].filter(
+    (key): key is WalletKeyLike => Boolean(key),
+  );
+  const ec = candidates.find(
+    (key) =>
+      (key.role === 'ethereum' || key.keyType === 'EC') &&
+      typeof key.privateKey === 'string' &&
+      key.privateKey.length > 0,
+  );
+  if (!ec?.privateKey) return '';
+  try {
+    return ethereumAddressFromPrivateKey(ec.privateKey);
+  } catch {
+    return '';
+  }
+}

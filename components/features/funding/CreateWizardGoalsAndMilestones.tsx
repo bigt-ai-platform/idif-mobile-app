@@ -19,6 +19,8 @@ export function CreateStep2Goals({
   onSelectDays,
   address,
   onChangeAddress,
+  ethAddress,
+  onChangeEthAddress,
 }: {
   goal: number;
   onChangeGoal: (g: number) => void;
@@ -26,6 +28,8 @@ export function CreateStep2Goals({
   onSelectDays: (d: number) => void;
   address: string;
   onChangeAddress: (a: string) => void;
+  ethAddress: string;
+  onChangeEthAddress: (a: string) => void;
 }): React.JSX.Element {
   const durations = [14, 30, 60, 90];
   return (
@@ -81,6 +85,17 @@ export function CreateStep2Goals({
         autoCorrect={false}
         className="rounded-xl border border-stone-800 bg-stone-900 px-4 py-3 font-mono text-xs text-white"
       />
+      <Text className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wider text-stone-400"><T k="auto.ethReceivingAddress">{"Ethereum receiving address (optional)"}</T></Text>
+      <TextInput
+        value={ethAddress}
+        onChangeText={onChangeEthAddress}
+        placeholder="0x… (for ETH pledges)"
+        placeholderTextColor="#78716C"
+        autoCapitalize="none"
+        autoCorrect={false}
+        className="rounded-xl border border-stone-800 bg-stone-900 px-4 py-3 font-mono text-xs text-white"
+      />
+      <Text className="mt-1 text-[11px] text-stone-500"><T k="auto.ethReceivingAddressHint">{"Derived from your wallet's Ethereum key. Backers can pay in ETH to this address."}</T></Text>
     </View>
   );
 }

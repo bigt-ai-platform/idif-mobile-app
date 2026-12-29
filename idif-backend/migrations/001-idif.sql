@@ -300,10 +300,12 @@ CREATE TABLE IF NOT EXISTS campaigns (
   summary_cid    TEXT,
   ip_id          TEXT,
   receive_address TEXT,
+  receive_eth_address TEXT,
   status         TEXT NOT NULL DEFAULT 'open',
   txid           TEXT NOT NULL,
   ts             TIMESTAMPTZ NOT NULL
 );
+ALTER TABLE campaigns ADD COLUMN IF NOT EXISTS receive_eth_address TEXT;
 CREATE INDEX IF NOT EXISTS campaigns_owner_idx ON campaigns (owner_hash, ts DESC);
 CREATE INDEX IF NOT EXISTS campaigns_status_idx ON campaigns (status, ts DESC);
 
@@ -387,6 +389,36 @@ CREATE TABLE IF NOT EXISTS pledge_verifications (
   payee_did    TEXT NOT NULL,
   verified_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Card (Stripe) campaign pledges. A session is created for a BIG pledge's USD
+-- value; the pledge row is only settled after the signed webhook re-reads the
+-- Checkout Session and verifies the captured charge.
+CREATE TABLE IF NOT EXISTS stripe_pledge_intents (
+  id                  TEXT PRIMARY KEY,
+  campaign_id         TEXT NOT NULL,
+  backer_hash         CHAR(64) NOT NULL,
+  backer_did          TEXT NOT NULL,
+  amount              NUMERIC(20,2) NOT NULL,
+  currency            TEXT NOT NULL DEFAULT 'BIG',
+  fiat_currency       TEXT NOT NULL DEFAULT 'usd',
+  amount_cents        INTEGER NOT NULL,
+  fee_cents           INTEGER NOT NULL DEFAULT 0,
+  total_cents         INTEGER NOT NULL,
+  anon                BOOLEAN NOT NULL DEFAULT false,
+  units               BIGINT,
+  status              TEXT NOT NULL DEFAULT 'pending',
+  checkout_session_id TEXT,
+  checkout_url        TEXT,
+  payment_intent_id   TEXT,
+  tx_ref              TEXT NOT NULL UNIQUE,
+  paid_at             TIMESTAMPTZ,
+  expires_at          TIMESTAMPTZ NOT NULL,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS stripe_pledge_intents_backer_idx
+  ON stripe_pledge_intents (campaign_id, backer_hash, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS stripe_pledge_intents_payment_idx
+  ON stripe_pledge_intents (payment_intent_id);
 
 -- Equity issuance provenance and claim fencing. One campaign has at most one
 -- issuer proposal; the digest binds the domain signature to that exact

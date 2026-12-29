@@ -48,7 +48,7 @@ export interface PayloadMap {
   };
   worklog: { projectId: string; hours: number; desc: string; periodStart: string; periodEnd: string; status: WorklogStatus; memberDid: string; description?: string };
   payout: { projectId: string; toDid: string; amount: number; token: string; worklogIds: string[]; txRef: string; settlementVerified: boolean; payoutId?: string };
-  campaign: { projectId: string; title: string; model: CampaignModel; goal: number; currency: string; valueUsd: number; deadline: string; termsCid: string; status: 'open' | 'closed'; story?: string; coverUrl?: string; receiveAddress?: string; tokenId?: string; campaignId?: string; equityStatus?: string; tokenApproved?: boolean };
+  campaign: { projectId: string; title: string; model: CampaignModel; goal: number; currency: string; valueUsd: number; deadline: string; termsCid: string; status: 'open' | 'closed'; story?: string; coverUrl?: string; receiveAddress?: string; receiveEthAddress?: string; tokenId?: string; campaignId?: string; equityStatus?: string; tokenApproved?: boolean };
   'campaign-update': { campaignId: string; updateId: string; title: string; body: string; ts: string };
   pledge: { campaignId: string; amount: number; currency: string; txRef?: string; anon?: boolean; settlementVerified?: boolean; units?: number; distributedUnits?: number; backerDid?: string; anonymous?: boolean; escrowAddress?: string };
   'campaign-milestone': { campaignId: string; index: number; title: string; amount: number; status: MilestoneStatus; evidenceCid?: string };

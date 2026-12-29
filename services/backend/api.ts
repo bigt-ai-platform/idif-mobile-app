@@ -131,6 +131,7 @@ export interface CampaignDto {
   summaryCid?: string | null;
   ipId?: string | null;
   receiveAddress?: string | null;
+  receiveEthAddress?: string | null;
   status: string;
   raised: number;
   backers: number;
@@ -177,6 +178,34 @@ export interface PledgeDto {
   settledAt?: number | null;
   matchedAmount?: string | null;
   ts: number;
+}
+
+export interface FundingPaymentConfigDto {
+  stripeEnabled: boolean;
+  stripeCurrency: string;
+  stripeFeeBps: number;
+  stripeFeeFixedCents: number;
+  stripeMinUsd: number;
+  stripeMaxUsd: number;
+  usdPerBig: number;
+  usdPerEth: number;
+}
+
+export interface StripePledgeIntentDto {
+  id: string;
+  status: 'pending' | 'paid' | 'expired' | 'refunded' | 'disputed';
+  amount: number;
+  currency: string;
+  fiatCurrency: string;
+  amountCents: number;
+  feeCents: number;
+  totalCents: number;
+  checkoutUrl: string | null;
+  checkoutSessionId: string | null;
+  txRef: string;
+  expiresAt: string;
+  paidAt: string | null;
+  createdAt: string;
 }
 
 export interface CampaignDetailDto {
@@ -563,6 +592,35 @@ export async function listPledges(did?: string): Promise<PledgeDto[]> {
   return body.items ?? [];
 }
 
+/** Public payment-method + pricing config used by the campaign pledge sheet. */
+export function getFundingPaymentConfig(): Promise<FundingPaymentConfigDto> {
+  return publicGet<FundingPaymentConfigDto>('idif', '/funding/config');
+}
+
+/** Create or reuse a Stripe Checkout Session for one campaign pledge. */
+export function createStripePledgeIntent(input: {
+  campaignId: string;
+  amount: number;
+  anon?: boolean;
+  units?: number | null;
+}): Promise<{ intent: StripePledgeIntentDto }> {
+  return postJson<{ intent: StripePledgeIntentDto }>(
+    'idif',
+    '/pledges/stripe/intents',
+    input,
+  );
+}
+
+/** Poll one Stripe pledge request; status becomes paid after the webhook. */
+export function getStripePledgeIntent(
+  intentId: string,
+): Promise<{ intent: StripePledgeIntentDto }> {
+  return getJson<{ intent: StripePledgeIntentDto }>(
+    'idif',
+    `/pledges/stripe/intents/${encodeURIComponent(intentId)}`,
+  );
+}
+
 export async function createCampaign(input: {
   campaignId?: string;
   title: string;
@@ -576,6 +634,7 @@ export async function createCampaign(input: {
   summaryCid?: string;
   ipId?: string;
   receiveAddress?: string;
+  receiveEthAddress?: string;
   status?: string;
 }): Promise<{ campaignId: string; txid: string }> {
   const did = await myDid();
@@ -595,6 +654,7 @@ export async function createCampaign(input: {
       summaryCid: input.summaryCid,
       ipId: input.ipId,
       receiveAddress: input.receiveAddress,
+      receiveEthAddress: input.receiveEthAddress,
       status: (input.status ?? 'open') as never,
     } as never,
     did,

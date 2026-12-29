@@ -155,6 +155,41 @@ describe('social record mapping', () => {
     });
   });
 
+  it('keeps a valid campaign ETH receive address and drops a malformed one', () => {
+    const eth = '0x7A3f9b2D1e4C8f6a0B5d7E9c1F3a5B7d9C1e3F5a';
+    const valid = buildSocialRecord(
+      'campaign',
+      {
+        campaignId: to,
+        title: 'ETH payout campaign',
+        model: 'reward',
+        goal: 1000,
+        currency: 'BIG',
+        deadline: Date.now() + 86_400_000,
+        receiveAddress: 'BIG1Creator',
+        receiveEthAddress: eth,
+      } as never,
+      from,
+      to,
+    );
+    expect(valid.receiveEthAddress).toBe(eth);
+    const invalid = buildSocialRecord(
+      'campaign',
+      {
+        campaignId: to,
+        title: 'Bad ETH address',
+        model: 'reward',
+        goal: 1000,
+        currency: 'BIG',
+        deadline: Date.now() + 86_400_000,
+        receiveEthAddress: 'not-an-address',
+      } as never,
+      from,
+      to,
+    );
+    expect(invalid.receiveEthAddress).toBeUndefined();
+  });
+
   it('anchors a live post to its content cid, not a post id', () => {    const cid = 'c'.repeat(64);
     const record = buildSocialRecord(
       'post-anchor',

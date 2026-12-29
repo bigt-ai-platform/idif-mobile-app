@@ -12,6 +12,7 @@ import type { CrashReportInput } from './crash.ts';
 import { anchorPayload } from './anchor.ts';
 import { platformPriceBig, type BillingPeriod } from './pricing.ts';
 import type { PaymentVerifier } from './payments.ts';
+import type { StripePledgeIntentRecord } from './stripePledges.ts';
 import {
   hashDid,
   sha256Hex,
@@ -1263,8 +1264,8 @@ export class IdifStore {
           }
         }
         await q.query(
-          `INSERT INTO campaigns (campaign_id, owner_hash, owner_did, group_id, title, campaign_model, goal, currency, value_usd, token_id, deadline, summary_cid, ip_id, receive_address, status, txid, ts)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+          `INSERT INTO campaigns (campaign_id, owner_hash, owner_did, group_id, title, campaign_model, goal, currency, value_usd, token_id, deadline, summary_cid, ip_id, receive_address, receive_eth_address, status, txid, ts)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
            ON CONFLICT (campaign_id) DO UPDATE
              SET group_id=EXCLUDED.group_id, title=EXCLUDED.title,
                  campaign_model=EXCLUDED.campaign_model, goal=EXCLUDED.goal,
@@ -1272,6 +1273,7 @@ export class IdifStore {
                  token_id=EXCLUDED.token_id, deadline=EXCLUDED.deadline,
                  summary_cid=EXCLUDED.summary_cid, ip_id=EXCLUDED.ip_id,
                  receive_address=COALESCE(EXCLUDED.receive_address, campaigns.receive_address),
+                 receive_eth_address=COALESCE(EXCLUDED.receive_eth_address, campaigns.receive_eth_address),
                  status=EXCLUDED.status, txid=EXCLUDED.txid, ts=EXCLUDED.ts`,
           [
             r.to,
@@ -1288,6 +1290,7 @@ export class IdifStore {
             effective.summaryCid,
             text(r.ipId),
             text(r.receiveAddress),
+            text(r.receiveEthAddress),
             text(r.status, 'open'),
             txid,
             ts,
@@ -2321,7 +2324,8 @@ export class IdifStore {
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
     const res = await this.pool.query(
       `SELECT c.campaign_id, c.owner_did, c.group_id, c.title, c.campaign_model, c.goal, c.currency,
-              c.value_usd, c.token_id, c.deadline, c.summary_cid, c.ip_id, c.receive_address, c.status, c.txid,
+              c.value_usd, c.token_id, c.deadline, c.summary_cid, c.ip_id, c.receive_address,
+              c.receive_eth_address, c.status, c.txid,
               EXTRACT(EPOCH FROM c.ts)*1000 AS ts,
               COALESCE((SELECT SUM(p.amount) FROM pledges p WHERE p.campaign_id=c.campaign_id AND p.status='settled'),0) AS raised,
               COALESCE((SELECT SUM(p.amount) FROM pledges p WHERE p.campaign_id=c.campaign_id AND p.status='pending'),0) AS pending_raised,
@@ -2338,7 +2342,8 @@ export class IdifStore {
   async campaignDetail(campaignId: string, viewerDid?: string) {
     const campaign = await this.pool.query(
       `SELECT c.campaign_id, c.owner_did, c.group_id, c.title, c.campaign_model, c.goal, c.currency,
-              c.value_usd, c.token_id, c.deadline, c.summary_cid, c.ip_id, c.receive_address, c.status, c.txid,
+              c.value_usd, c.token_id, c.deadline, c.summary_cid, c.ip_id, c.receive_address,
+              c.receive_eth_address, c.status, c.txid,
               EXTRACT(EPOCH FROM c.ts)*1000 AS ts,
               COALESCE((SELECT SUM(p.amount) FROM pledges p WHERE p.campaign_id=c.campaign_id AND p.status='settled'),0) AS raised,
               COALESCE((SELECT SUM(p.amount) FROM pledges p WHERE p.campaign_id=c.campaign_id AND p.status='pending'),0) AS pending_raised,
@@ -2392,6 +2397,281 @@ export class IdifStore {
       [hashDid(did)],
     );
     return res.rows.map((row) => pledgeRow(row, did));
+  }
+
+  // ── Stripe card pledges ──────────────────────────────────────────────────
+
+  async findReusableStripePledgeIntent(input: {
+    campaignId: string;
+    backerDid: string;
+    amount: number;
+    anon: boolean;
+    units: number | null;
+    now: Date;
+  }): Promise<StripePledgeIntentRecord | null> {
+    const res = await this.pool.query(
+      `SELECT * FROM stripe_pledge_intents
+        WHERE campaign_id=$1 AND backer_hash=$2 AND status='pending'
+          AND amount=$3::numeric AND anon=$4
+          AND COALESCE(units, -1) = COALESCE($5::bigint, -1)
+          AND checkout_url IS NOT NULL AND checkout_session_id IS NOT NULL
+          AND expires_at > $6
+        ORDER BY created_at DESC LIMIT 1`,
+      [
+        input.campaignId,
+        hashDid(input.backerDid),
+        String(input.amount),
+        input.anon,
+        input.units,
+        input.now,
+      ],
+    );
+    return res.rows[0] ? stripePledgeIntentRow(res.rows[0]) : null;
+  }
+
+  async createStripePledgeIntent(input: {
+    id: string;
+    campaignId: string;
+    backerDid: string;
+    amount: number;
+    currency: string;
+    fiatCurrency: string;
+    amountCents: number;
+    feeCents: number;
+    totalCents: number;
+    anon: boolean;
+    units: number | null;
+    txRef: string;
+    expiresAt: Date;
+  }): Promise<StripePledgeIntentRecord> {
+    const res = await this.pool.query(
+      `INSERT INTO stripe_pledge_intents
+         (id, campaign_id, backer_hash, backer_did, amount, currency, fiat_currency,
+          amount_cents, fee_cents, total_cents, anon, units, tx_ref, expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       RETURNING *`,
+      [
+        input.id,
+        input.campaignId,
+        hashDid(input.backerDid),
+        input.backerDid,
+        String(input.amount),
+        input.currency,
+        input.fiatCurrency,
+        input.amountCents,
+        input.feeCents,
+        input.totalCents,
+        input.anon,
+        input.units,
+        input.txRef,
+        input.expiresAt,
+      ],
+    );
+    return stripePledgeIntentRow(res.rows[0]);
+  }
+
+  async updateStripePledgeIntentCheckout(
+    id: string,
+    patch: {
+      checkoutSessionId: string;
+      checkoutUrl: string;
+      paymentIntentId: string | null;
+      expiresAt: Date;
+    },
+  ): Promise<StripePledgeIntentRecord> {
+    const res = await this.pool.query(
+      `UPDATE stripe_pledge_intents
+          SET checkout_session_id=$2, checkout_url=$3, payment_intent_id=$4, expires_at=$5
+        WHERE id=$1
+       RETURNING *`,
+      [id, patch.checkoutSessionId, patch.checkoutUrl, patch.paymentIntentId, patch.expiresAt],
+    );
+    if (!res.rows[0]) throw new Error(`stripe pledge intent ${id} not found`);
+    return stripePledgeIntentRow(res.rows[0]);
+  }
+
+  async stripePledgeIntent(id: string): Promise<StripePledgeIntentRecord | null> {
+    const res = await this.pool.query(
+      'SELECT * FROM stripe_pledge_intents WHERE id=$1',
+      [id],
+    );
+    return res.rows[0] ? stripePledgeIntentRow(res.rows[0]) : null;
+  }
+
+  async stripePledgeIntentByPaymentIntent(
+    paymentIntentId: string,
+  ): Promise<StripePledgeIntentRecord | null> {
+    const res = await this.pool.query(
+      `SELECT * FROM stripe_pledge_intents
+        WHERE payment_intent_id=$1
+        ORDER BY created_at DESC LIMIT 1`,
+      [paymentIntentId],
+    );
+    return res.rows[0] ? stripePledgeIntentRow(res.rows[0]) : null;
+  }
+
+  async expireStripePledgeIntent(
+    id: string,
+    sessionId: string,
+  ): Promise<StripePledgeIntentRecord | null> {
+    const res = await this.pool.query(
+      `UPDATE stripe_pledge_intents
+          SET status='expired'
+        WHERE id=$1 AND status='pending'
+          AND ($2 = '' OR checkout_session_id IS NULL OR checkout_session_id=$2)
+       RETURNING *`,
+      [id, sessionId],
+    );
+    return res.rows[0] ? stripePledgeIntentRow(res.rows[0]) : null;
+  }
+
+  /**
+   * Settle a card pledge from a verified Stripe payment. The intent row is
+   * locked so duplicate webhook deliveries and concurrent retries write one
+   * pledge and one verification receipt.
+   */
+  async completeStripePledge(
+    intentId: string,
+    input: { checkoutSessionId: string; paymentIntentId: string | null },
+  ): Promise<{ settled: boolean; duplicate: boolean; reason?: string }> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const found = await client.query(
+        'SELECT * FROM stripe_pledge_intents WHERE id=$1 FOR UPDATE',
+        [intentId],
+      );
+      const row = found.rows[0];
+      if (!row) {
+        await client.query('ROLLBACK');
+        return { settled: false, duplicate: false, reason: 'unknown card payment' };
+      }
+      if (row.status === 'paid') {
+        await client.query('COMMIT');
+        return { settled: false, duplicate: true };
+      }
+      if (row.status === 'refunded' || row.status === 'disputed' || row.status === 'expired') {
+        await client.query('ROLLBACK');
+        return { settled: false, duplicate: false, reason: `card payment is ${row.status}` };
+      }
+      if (
+        row.checkout_session_id &&
+        String(row.checkout_session_id) !== input.checkoutSessionId
+      ) {
+        await client.query('ROLLBACK');
+        return { settled: false, duplicate: false, reason: 'checkout session mismatch' };
+      }
+      const campaign = await client.query(
+        'SELECT owner_did FROM campaigns WHERE campaign_id=$1',
+        [row.campaign_id],
+      );
+      if ((campaign.rowCount ?? 0) === 0) {
+        await client.query('ROLLBACK');
+        return { settled: false, duplicate: false, reason: 'unknown campaign' };
+      }
+      const payeeDid = String(campaign.rows[0].owner_did);
+      const txid = `stripe:${row.id}`;
+      const createdAt = new Date(row.created_at);
+      const amount = Number(row.amount);
+      await client.query(
+        `INSERT INTO pledges
+           (campaign_id, backer_hash, backer_did, amount, currency, tx_ref, anon,
+            status, units, settled_at, matched_amount, txid, ts)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'settled',$8,now(),$9,$10,$11)
+         ON CONFLICT (campaign_id, backer_hash) DO UPDATE
+           SET amount=EXCLUDED.amount, currency=EXCLUDED.currency,
+               tx_ref=EXCLUDED.tx_ref, anon=EXCLUDED.anon,
+               status='settled', settled_at=now(),
+               matched_amount=EXCLUDED.matched_amount,
+               units=EXCLUDED.units, txid=EXCLUDED.txid, ts=EXCLUDED.ts`,
+        [
+          row.campaign_id,
+          row.backer_hash,
+          row.backer_did,
+          row.amount,
+          row.currency,
+          row.tx_ref,
+          row.anon === true,
+          row.units === null || row.units === undefined ? null : Number(row.units),
+          String(amount),
+          txid,
+          createdAt,
+        ],
+      );
+      const receipt = await client.query(
+        `INSERT INTO pledge_verifications
+           (tx_ref, campaign_id, backer_hash, amount, currency, payee_did)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (tx_ref) DO NOTHING
+         RETURNING tx_ref`,
+        [row.tx_ref, row.campaign_id, row.backer_hash, row.amount, row.currency, payeeDid],
+      );
+      if ((receipt.rowCount ?? 0) === 0) {
+        const existing = await client.query(
+          `SELECT campaign_id, backer_hash, amount, currency
+             FROM pledge_verifications WHERE tx_ref=$1`,
+          [row.tx_ref],
+        );
+        const e = existing.rows[0];
+        if (
+          !e ||
+          e.campaign_id !== row.campaign_id ||
+          e.backer_hash !== row.backer_hash ||
+          Number(e.amount) !== amount ||
+          String(e.currency).toUpperCase() !== String(row.currency).toUpperCase()
+        ) {
+          await client.query('ROLLBACK');
+          return { settled: false, duplicate: false, reason: 'receipt already used for a different pledge' };
+        }
+      }
+      await client.query(
+        `UPDATE stripe_pledge_intents
+            SET status='paid', paid_at=COALESCE(paid_at, now()),
+                checkout_session_id=$2,
+                payment_intent_id=COALESCE($3, payment_intent_id)
+          WHERE id=$1`,
+        [row.id, input.checkoutSessionId, input.paymentIntentId],
+      );
+      await client.query('COMMIT');
+      return { settled: true, duplicate: false };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /** A refund or dispute reverses a previously settled card pledge. */
+  async reverseStripePledge(
+    intentId: string,
+    status: 'refunded' | 'disputed',
+  ): Promise<{ reversed: boolean }> {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        `UPDATE stripe_pledge_intents SET status=$2
+          WHERE id=$1 AND status='paid'
+        RETURNING id`,
+        [intentId, status],
+      );
+      if ((updated.rowCount ?? 0) === 0) {
+        await client.query('ROLLBACK');
+        return { reversed: false };
+      }
+      await client.query(
+        `UPDATE pledges SET status='refunded' WHERE txid=$1`,
+        [`stripe:${intentId}`],
+      );
+      await client.query('COMMIT');
+      return { reversed: true };
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async recordCount(): Promise<number> {
@@ -2815,6 +3095,7 @@ const campaignRow = (r: Row) => ({
   summaryCid: r.summary_cid,
   ipId: r.ip_id,
   receiveAddress: r.receive_address ?? null,
+  receiveEthAddress: r.receive_eth_address ?? null,
   status: r.status,
   raised: Number(r.raised ?? 0),
   pendingRaised: Number(r.pending_raised ?? 0),
@@ -2865,4 +3146,27 @@ const pledgeRow = (r: Row, viewerDid?: string, ownerDid?: string) => ({
   settledAt: r.settled_at ? Number(r.settled_at) : null,
   matchedAmount: r.matched_amount ?? null,
   ts: Number(r.ts),
+});
+
+const stripePledgeIntentRow = (r: Row): StripePledgeIntentRecord => ({
+  id: String(r.id),
+  campaignId: String(r.campaign_id),
+  backerHash: String(r.backer_hash),
+  backerDid: String(r.backer_did),
+  amount: Number(r.amount),
+  currency: String(r.currency),
+  fiatCurrency: String(r.fiat_currency),
+  amountCents: Number(r.amount_cents),
+  feeCents: Number(r.fee_cents),
+  totalCents: Number(r.total_cents),
+  anon: r.anon === true,
+  units: r.units === null || r.units === undefined ? null : Number(r.units),
+  status: String(r.status) as StripePledgeIntentRecord['status'],
+  checkoutSessionId: r.checkout_session_id ?? null,
+  checkoutUrl: r.checkout_url ?? null,
+  paymentIntentId: r.payment_intent_id ?? null,
+  txRef: String(r.tx_ref),
+  paidAt: r.paid_at ? new Date(r.paid_at).toISOString() : null,
+  expiresAt: new Date(r.expires_at).toISOString(),
+  createdAt: new Date(r.created_at).toISOString(),
 });

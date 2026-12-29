@@ -36,6 +36,15 @@ export const DEFAULT_PAYMENT_CHAIN_ID = L1_ORDER_CHAIN_ID;
 export const DEFAULT_PAYMENT_TOKEN_ID = 'bc';
 export const DEFAULT_PAYMENT_TOKEN_SYMBOL = 'BIG';
 
+/** Public Ethereum JSON-RPC endpoint used to verify ETH pledge transfers. */
+export function defaultEthRpcUrl(): string {
+  const configured = (process.env.EXPO_PUBLIC_ETH_RPC_URL ?? '').trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  return isTestnetWallet()
+    ? 'https://ethereum-sepolia-rpc.publicnode.com'
+    : 'https://ethereum-rpc.publicnode.com';
+}
+
 /** Network selected at build time, matching `services/walletFileService.ts`. */
 export function isTestnetWallet(): boolean {
   return process.env.EXPO_PUBLIC_WALLET_NETWORK === 'test';

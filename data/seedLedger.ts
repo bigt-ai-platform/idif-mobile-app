@@ -27,6 +27,14 @@ export const chainAddresses: Record<string, string> = {
   [dids.kai]: 'BIG1KaiWesternChain6f4a1b8e3d5c9b',
 };
 
+// Demo Ethereum receive addresses for seeded campaign creators (mock mode).
+export const ethAddresses: Record<string, string> = {
+  [dids.ada]: '0x7A3f9b2D1e4C8f6a0B5d7E9c1F3a5B7d9C1e3F5a',
+  [dids.priya]: '0x3C8b5A2e9D1f7B4c6E8a0C2e4F6a8B0d2C4e6F7b',
+  [dids.neelesh]: '0x9A1d4B7c2F8e5A3b6C8d0E2f4A6b8C0d2E4f6A8c',
+  [dids.ben]: '0x2E9d3A7c1F5b8E4d6A8c0E2f4A6b8C0d2E4f6A9d',
+};
+
 const ipId = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 const ipId2 = 'b2c3d4e5f60718293a4b5c6d7e8f9001';
 const ipId3 = 'c3d4e5f60718293a4b5c6d7e8f900112';
@@ -132,6 +140,7 @@ export const seedLedger: SignedRecord[] = [
     termsCid: 'cid:aqualoop-terms', status: 'open',
     story: 'AquaLoop harvests water from air using a revolutionary desiccant wheel. Back us to build the field prototype and prove it works at scale. Backers receive a unit of the first production run.',
     receiveAddress: chainAddresses[dids.ada],
+    receiveEthAddress: ethAddresses[dids.ada],
   } as any, 'confirmed', 'tx-seed-campaign'),
 
   // 2. GreenWave – free support – OPEN (Priya) – small goal, 12 backers
@@ -142,6 +151,7 @@ export const seedLedger: SignedRecord[] = [
     termsCid: 'cid:greenwave-terms', status: 'open',
     story: 'We are open-sourcing our tidal energy research. Every BIG you send helps us cover compute costs. No rewards, just open science.',
     receiveAddress: chainAddresses[dids.priya],
+    receiveEthAddress: ethAddresses[dids.priya],
   } as any, 'confirmed', 'tx-seed-campaign2'),
 
   // 3. QuantumAI – public-equity – OPEN (Priya, KYC valid)
@@ -153,6 +163,7 @@ export const seedLedger: SignedRecord[] = [
     tokenId: 'QAIT-001',
     story: 'Join the equity round for QuantumAI. 1 unit per BIG pledged. We build distributed AI inference silicon for edge devices.',
     receiveAddress: chainAddresses[dids.priya],
+    receiveEthAddress: ethAddresses[dids.priya],
   } as any, 'confirmed', 'tx-seed-campaign3'),
 
   // 4. SolarStream – reward – ending in 2 days, 95% funded
@@ -163,6 +174,7 @@ export const seedLedger: SignedRecord[] = [
     termsCid: 'cid:solarstream-terms', status: 'open',
     story: 'Help us install the first SolarStream rooftop micro-grid in 50 homes.',
     receiveAddress: chainAddresses[dids.neelesh],
+    receiveEthAddress: ethAddresses[dids.neelesh],
   } as any, 'confirmed', 'tx-seed-campaign4'),
 
   // 5. BioMesh – closed-reached
@@ -173,6 +185,7 @@ export const seedLedger: SignedRecord[] = [
     termsCid: 'cid:biomesh-terms', status: 'closed',
     story: 'Closed campaign that reached its goal.',
     receiveAddress: chainAddresses[dids.ben],
+    receiveEthAddress: ethAddresses[dids.ben],
   } as any, 'confirmed', 'tx-seed-campaign5'),
 
   // 6. SolarStream second – closed-missed
@@ -183,6 +196,7 @@ export const seedLedger: SignedRecord[] = [
     termsCid: 'cid:solarstream-terms2', status: 'closed',
     story: 'Earlier campaign that did not reach goal.',
     receiveAddress: chainAddresses[dids.neelesh],
+    receiveEthAddress: ethAddresses[dids.neelesh],
   } as any, 'confirmed', 'tx-seed-campaign6'),
 
   // ── MILESTONES ─────────────────────────────────────────────────────────────

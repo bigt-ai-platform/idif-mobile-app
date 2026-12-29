@@ -24,6 +24,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import { useNow } from "@/hooks/useNow";
 import { useCampaignWizardStore } from "@/store/campaignWizardStore";
 import { useWalletStore } from "@/store/walletStore";
+import { ethereumAddressFromWallet } from "@/lib/wallet/ethereum";
 
 const STEPS = [
   { id: 1, label: "Basics" },
@@ -41,6 +42,7 @@ export default function CreateCampaignScreen(): React.JSX.Element {
   const activeDid = useAuthStore((s) => s.activeDid);
   const walletLocked = useAuthStore((s) => s.walletLocked);
   const walletAddress = useWalletStore((s) => s.address);
+  const walletFile = useWalletStore((s) => s.wallet);
   const now = useNow();
 
   const myProjects = useMemo(() => {
@@ -76,6 +78,8 @@ export default function CreateCampaignScreen(): React.JSX.Element {
   const days = draft.days;
   const defaultReceiveAddress = walletAddress || activeDid || "";
   const address = draft.address || defaultReceiveAddress;
+  const defaultEthAddress = ethereumAddressFromWallet(walletFile);
+  const ethAddress = draft.ethAddress || defaultEthAddress;
   const story = draft.story;
   const coverUrl = draft.coverUrl;
   const milestones = draft.milestones;
@@ -87,6 +91,7 @@ export default function CreateCampaignScreen(): React.JSX.Element {
   const setGoal = (value: number) => updateWizard({ goal: value });
   const setDays = (value: number) => updateWizard({ days: value });
   const setAddress = (value: string) => updateWizard({ address: value });
+  const setEthAddress = (value: string) => updateWizard({ ethAddress: value });
   const setStory = (value: string) => updateWizard({ story: value });
   const setCoverUrl = (value: string) => updateWizard({ coverUrl: value });
   const setMilestones = (value: Array<{ title: string; amount: number }>) =>
@@ -128,6 +133,9 @@ export default function CreateCampaignScreen(): React.JSX.Element {
         ? "Enter a target goal above zero."
         : address.trim().length === 0
           ? "Add a receiving address."
+          : ethAddress.trim().length > 0 &&
+              !/^0x[0-9a-fA-F]{40}$/.test(ethAddress.trim())
+            ? "Enter a valid Ethereum address (0x + 40 hex characters)."
           : null,
     3:
       story.trim().length < 50
@@ -195,6 +203,7 @@ export default function CreateCampaignScreen(): React.JSX.Element {
           story: story.trim(),
           coverUrl: coverUrl.trim() || undefined,
           receiveAddress: (draft.address || defaultReceiveAddress).trim(),
+          receiveEthAddress: ethAddress.trim() || undefined,
           milestones,
         },
         activeDid,
@@ -301,6 +310,8 @@ export default function CreateCampaignScreen(): React.JSX.Element {
             onSelectDays={setDays}
             address={address}
             onChangeAddress={setAddress}
+            ethAddress={ethAddress}
+            onChangeEthAddress={setEthAddress}
           />
         )}
         {step === 3 && (

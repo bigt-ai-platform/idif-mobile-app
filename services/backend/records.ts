@@ -187,6 +187,14 @@ export function buildSocialRecord(
           ? p.receiveAddress.trim()
           : undefined,
       );
+      optional(
+        record,
+        'receiveEthAddress',
+        typeof p.receiveEthAddress === 'string' &&
+          /^0x[0-9a-fA-F]{40}$/.test(p.receiveEthAddress.trim())
+          ? p.receiveEthAddress.trim()
+          : undefined,
+      );
       return record;
     }
     case 'campaign-update': {

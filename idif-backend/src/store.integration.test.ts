@@ -2147,6 +2147,84 @@ maybe('campaign stores and returns the creator receive address', async () => {
   );
 });
 
+maybe('a verified Stripe card pledge settles the campaign and a refund reverses it', async () => {
+  const owner = identity();
+  const backer = identity();
+  const campaignId = randomBytes(16).toString('hex');
+  const created = await store!.apply(
+    event(owner.seed, {
+      type: 'social.campaign',
+      from: owner.did,
+      to: campaignId,
+      title: 'Card pledge campaign',
+      campaignModel: 'reward',
+      goal: 1000,
+      currency: 'BIG',
+      receiveAddress: 'BIG1Owner',
+      receiveEthAddress: '0x7A3f9b2D1e4C8f6a0B5d7E9c1F3a5B7d9C1e3F5a',
+      status: 'open',
+      ts: Date.now(),
+    }),
+  );
+  assert.equal(created.applied, true);
+  const now = new Date();
+  const intent = await store!.createStripePledgeIntent({
+    id: 'intent-integration-1',
+    campaignId,
+    backerDid: backer.did,
+    amount: 100,
+    currency: 'BIG',
+    fiatCurrency: 'usd',
+    amountCents: 5000,
+    feeCents: 181,
+    totalCents: 5181,
+    anon: false,
+    units: null,
+    txRef: 'stripe-intent:intent-integration-1',
+    expiresAt: new Date(now.getTime() + 3600_000),
+  });
+  assert.equal(intent.status, 'pending');
+  await store!.updateStripePledgeIntentCheckout(intent.id, {
+    checkoutSessionId: 'cs_integration_1',
+    checkoutUrl: 'https://checkout.stripe.test/c/pay/cs_integration_1',
+    paymentIntentId: 'pi_integration_1',
+    expiresAt: new Date(now.getTime() + 3600_000),
+  });
+  const reusable = await store!.findReusableStripePledgeIntent({
+    campaignId,
+    backerDid: backer.did,
+    amount: 100,
+    anon: false,
+    units: null,
+    now,
+  });
+  assert.equal(reusable?.id, intent.id);
+
+  const settled = await store!.completeStripePledge(intent.id, {
+    checkoutSessionId: 'cs_integration_1',
+    paymentIntentId: 'pi_integration_1',
+  });
+  assert.deepEqual(settled, { settled: true, duplicate: false });
+  const again = await store!.completeStripePledge(intent.id, {
+    checkoutSessionId: 'cs_integration_1',
+    paymentIntentId: 'pi_integration_1',
+  });
+  assert.equal(again.duplicate, true);
+
+  const detail = await store!.campaignDetail(campaignId, owner.did);
+  assert.equal(detail?.campaign.raised, 100);
+  assert.equal(detail?.campaign.receiveEthAddress, '0x7A3f9b2D1e4C8f6a0B5d7E9c1F3a5B7d9C1e3F5a');
+  assert.equal(detail?.pledges[0]?.status, 'settled');
+  assert.equal(detail?.pledges[0]?.txRef, intent.txRef);
+  assert.equal((await store!.stripePledgeIntent(intent.id))?.status, 'paid');
+
+  const reversed = await store!.reverseStripePledge(intent.id, 'refunded');
+  assert.equal(reversed.reversed, true);
+  const afterRefund = await store!.campaignDetail(campaignId, owner.did);
+  assert.equal(afterRefund?.campaign.raised, 0);
+  assert.equal(afterRefund?.campaign.backers, 0);
+});
+
 test.after(async () => {
   if (!pool) return;
   await pool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
