@@ -9,13 +9,13 @@ import {
 } from './stripe.ts';
 import {
   centsForBig,
-  cnyCentsForUsdCents,
+  cnyCentsForEurCents,
   ethAmountForBig,
-  ethAmountForUsd,
-  parseCnyPerUsdSpot,
-  parseEthUsdSpot,
-  USD_PER_BIG,
-  usdForBig,
+  ethAmountForEur,
+  parseCnyPerEurSpot,
+  parseEthEurSpot,
+  EUR_PER_BIG,
+  eurForBig,
 } from './rates.ts';
 
 test('grosses up a card charge to cover the Stripe fee', () => {
@@ -135,26 +135,26 @@ test('resolves Stripe configuration defaults from the environment', () => {
     STRIPE_WEBHOOK_SECRET: 'whsec_1',
     STRIPE_FEE_BPS: '250',
     STRIPE_FEE_FIXED_CENTS: '30',
-    STRIPE_MIN_USD: '2',
-    STRIPE_MAX_USD: '500',
+    STRIPE_MIN_EUR: '2',
+    STRIPE_MAX_EUR: '500',
   } as NodeJS.ProcessEnv);
   assert.equal(config.secretKey, 'sk_test_1');
-  assert.equal(config.currency, 'usd');
+  assert.equal(config.currency, 'eur');
   assert.equal(config.feeBps, 250);
   assert.equal(config.feeFixedCents, 30);
-  assert.equal(config.minUsd, 2);
-  assert.equal(config.maxUsd, 500);
+  assert.equal(config.minEur, 2);
+  assert.equal(config.maxEur, 500);
 });
 
-test('converts BIG pledges to USD cents and ETH quotes', () => {
-  assert.equal(USD_PER_BIG, 0.01);
-  assert.equal(usdForBig(100), 1);
+test('converts BIG pledges to EUR cents and ETH quotes', () => {
+  assert.equal(EUR_PER_BIG, 0.01);
+  assert.equal(eurForBig(100), 1);
   assert.equal(centsForBig(100), 100);
-  assert.equal(cnyCentsForUsdCents(100, 7.2), 720);
-  assert.equal(ethAmountForUsd(50, 3000), '0.016667');
+  assert.equal(cnyCentsForEurCents(100, 7.2), 720);
+  assert.equal(ethAmountForEur(50, 3000), '0.016667');
   assert.equal(ethAmountForBig(100, 3000), '0.000334');
-  assert.equal(parseEthUsdSpot({ data: { amount: '3123.45' } }), 3123.45);
-  assert.equal(parseEthUsdSpot({ data: { amount: 'nope' } }), null);
-  assert.equal(parseCnyPerUsdSpot({ rates: { CNY: 7.12 } }), 7.12);
-  assert.equal(parseCnyPerUsdSpot({ rates: { CNY: 'nope' } }), null);
+  assert.equal(parseEthEurSpot({ data: { amount: '3123.45' } }), 3123.45);
+  assert.equal(parseEthEurSpot({ data: { amount: 'nope' } }), null);
+  assert.equal(parseCnyPerEurSpot({ rates: { CNY: 7.12 } }), 7.12);
+  assert.equal(parseCnyPerEurSpot({ rates: { CNY: 'nope' } }), null);
 });

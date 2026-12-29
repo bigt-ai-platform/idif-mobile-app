@@ -8,7 +8,7 @@ import { Screen, ConfirmSheet } from "@/components/ui";
 import { useIdifState } from "@/hooks/useIdifState";
 import { useAuthStore } from "@/store/authStore";
 import { campaignService } from "@/services/campaignService";
-import { USD_PER_BIG } from "@/constants/config";
+import { EUR_PER_BIG } from "@/constants/config";
 import type { CampaignModel } from "@/types/records";
 import { useToast } from "@/hooks";
 import { CreateStep1Basics } from "@/components/features/funding/CreateWizardSteps";
@@ -197,7 +197,7 @@ export default function CreateCampaignScreen(): React.JSX.Element {
           model,
           goal,
           currency: "BIG",
-          valueUsd: Math.round(goal * USD_PER_BIG),
+          valueUsd: Math.round(goal * EUR_PER_BIG),
           deadline,
           termsCid: `cid:terms-${Date.now().toString(36)}`,
           story: story.trim(),

@@ -16,7 +16,7 @@ import { bearerDid } from './session.ts';
 import { chainRelayFromEnv } from './chain.ts';
 import { paymentVerifierFromEnv } from './payments.ts';
 import { parseCrashReport } from './crash.ts';
-import { cnyPerUsd, usdPerEth, USD_PER_BIG } from './rates.ts';
+import { cnyPerEur, eurPerEth, EUR_PER_BIG } from './rates.ts';
 import {
   createStripePledgeIntent,
   getStripePledgeIntent,
@@ -26,6 +26,12 @@ import {
   stripePledgesEnabled,
 } from './stripePledges.ts';
 import { STRIPE_FIAT_METHODS } from './stripe.ts';
+import {
+  PLATFORM_FEE_SETTING_KEY,
+  parsePlatformFeeBps,
+  platformFeeBpsFromEnv,
+  resolvePlatformFee,
+} from './platformFees.ts';
 import {
   approveEquityToken,
   equityIssueMessage,
@@ -39,6 +45,18 @@ import {
 
 const PORT = Number(process.env.PORT ?? 8110);
 const HOST = process.env.HOST ?? '127.0.0.1';
+
+function adminDids(env: NodeJS.ProcessEnv = process.env): string[] {
+  const raw = env.ADMIN_DIDS ?? env.IDIF_ADMIN_DIDS ?? '';
+  return raw
+    .split(',')
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0 && isValidDid(value));
+}
+
+function isAdminDid(did: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return adminDids(env).includes(did);
+}
 const CORS_ORIGINS = new Set(
   (
     process.env.CORS_ORIGIN ??
@@ -1517,17 +1535,74 @@ export function buildServer(store: IdifStore) {
   /** Payment methods and pricing the app shows on the pledge sheet. */
   app.get('/funding/config', async () => {
     const config = stripePledgeConfig();
+    const platformFee = await resolvePlatformFee(store);
     return {
       stripeEnabled: stripePledgesEnabled(),
       stripeMethods: [...STRIPE_FIAT_METHODS],
       stripeCurrency: config.currency,
-      stripeCnyPerUsd: await cnyPerUsd(),
+      stripeCnyPerEur: await cnyPerEur(),
       stripeFeeBps: config.feeBps,
       stripeFeeFixedCents: config.feeFixedCents,
-      stripeMinUsd: config.minUsd,
-      stripeMaxUsd: config.maxUsd,
-      usdPerBig: USD_PER_BIG,
-      usdPerEth: await usdPerEth(),
+      stripeMinEur: config.minEur,
+      stripeMaxEur: config.maxEur,
+      eurPerBig: EUR_PER_BIG,
+      eurPerEth: await eurPerEth(),
+      platformFeeBps: platformFee.bps,
+      platformFeePercent: platformFee.percent,
+      platformFeeSource: platformFee.source,
+      platformFeePaidBy: 'receiver',
+      stripeFeePaidBy: 'receiver',
+    };
+  });
+
+  /** Admin gate used by the platform fee console (mirrors ../router). */
+  app.get('/admin/me', async (request, reply) => {
+    const did = bearerDid(request.headers);
+    if (!did) return reply.code(401).send({ error: 'authentication required' });
+    if (!isAdminDid(did)) return reply.code(403).send({ error: 'admin access required' });
+    return { admin: true, did };
+  });
+
+  app.get('/admin/platform-fee', async (request, reply) => {
+    const did = bearerDid(request.headers);
+    if (!did) return reply.code(401).send({ error: 'authentication required' });
+    if (!isAdminDid(did)) return reply.code(403).send({ error: 'admin access required' });
+    const fee = await resolvePlatformFee(store);
+    return {
+      platformFeeBps: fee.bps,
+      platformFeePercent: fee.percent,
+      source: fee.source,
+      envDefaultBps: platformFeeBpsFromEnv(),
+    };
+  });
+
+  app.put<{
+    Body?: { bps?: number; percent?: number };
+  }>('/admin/platform-fee', async (request, reply) => {
+    const did = bearerDid(request.headers);
+    if (!did) return reply.code(401).send({ error: 'authentication required' });
+    if (!isAdminDid(did)) return reply.code(403).send({ error: 'admin access required' });
+    let bps = request.body?.bps !== undefined
+      ? parsePlatformFeeBps(request.body.bps)
+      : null;
+    if (bps === null && request.body?.percent !== undefined) {
+      const percent = Number(request.body.percent);
+      const converted = Number.isFinite(percent)
+        ? parsePlatformFeeBps(Math.round(percent * 100))
+        : null;
+      if (converted !== null) bps = converted;
+    }
+    if (bps === null) {
+      return reply.code(400).send({
+        error: 'platform fee must be 0-9999 basis points (0-99.99%)',
+      });
+    }
+    await store.setPlatformSetting(PLATFORM_FEE_SETTING_KEY, String(bps), did);
+    return {
+      platformFeeBps: bps,
+      platformFeePercent: bps / 100,
+      source: 'database',
+      envDefaultBps: platformFeeBpsFromEnv(),
     };
   });
 
@@ -1616,6 +1691,7 @@ export function buildServer(store: IdifStore) {
         campaignId: String(request.body?.campaignId ?? ''),
         amount: Number(request.body?.amount),
         method: request.body?.method,
+        platformFeeBps: (await resolvePlatformFee(store)).bps,
         anon: request.body?.anon === true,
         units: request.body?.units ?? null,
       });

@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, Pressable } from "react-native";
-import { PlanDefinition, USD_PER_BIG } from "../../../constants/config";
+import { PlanDefinition, EUR_PER_BIG } from "../../../constants/config";
 import { useT } from "@/hooks/useT";
 import { PlanFeatureList } from "./PlanFeatureList";
 
@@ -20,7 +20,7 @@ export function PlanCard({
   const { t } = useT();
   const price =
     billingPeriod === "yearly" ? plan.priceYearly : plan.priceMonthly;
-  const bigEquivalent = Math.round(price / USD_PER_BIG);
+  const bigEquivalent = Math.round(price / EUR_PER_BIG);
   const periodLabel =
     billingPeriod === "yearly" ? t("billing.yearly") : t("billing.monthly");
 

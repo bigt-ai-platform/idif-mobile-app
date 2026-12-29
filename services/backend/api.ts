@@ -184,13 +184,18 @@ export interface FundingPaymentConfigDto {
   stripeEnabled: boolean;
   stripeMethods?: string[];
   stripeCurrency: string;
-  stripeCnyPerUsd?: number;
+  stripeCnyPerEur?: number;
   stripeFeeBps: number;
   stripeFeeFixedCents: number;
-  stripeMinUsd: number;
-  stripeMaxUsd: number;
-  usdPerBig: number;
-  usdPerEth: number;
+  stripeMinEur: number;
+  stripeMaxEur: number;
+  eurPerBig: number;
+  eurPerEth: number;
+  platformFeeBps?: number;
+  platformFeePercent?: number;
+  platformFeeSource?: string;
+  platformFeePaidBy?: string;
+  stripeFeePaidBy?: string;
 }
 
 export interface StripePledgeIntentDto {
@@ -202,6 +207,10 @@ export interface StripePledgeIntentDto {
   method?: string;
   amountCents: number;
   feeCents: number;
+  platformFeeCents?: number;
+  platformFeeBps?: number;
+  stripeFeeCents?: number;
+  receiverNetCents?: number;
   totalCents: number;
   checkoutUrl: string | null;
   checkoutSessionId: string | null;

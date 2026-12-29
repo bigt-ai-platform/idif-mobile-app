@@ -1,34 +1,43 @@
 import {
   centsForBig,
-  cnyCentsForUsdCents,
+  cnyCentsForEurCents,
   ethAmountForBig,
-  ethAmountForUsd,
+  ethAmountForEur,
   ethereumPaymentUri,
   ethToWei,
   grossUpChargeCents,
-  usdForBig,
+  platformFeeCents,
+  stripeFeeCents,
+  eurForBig,
 } from '@/utils/ethAmount';
 
 describe('ETH and card amount helpers', () => {
-  it('converts a BIG pledge to USD and cents', () => {
-    expect(usdForBig(100)).toBe(1);
+  it('converts a BIG pledge to EUR and cents', () => {
+    expect(eurForBig(100)).toBe(1);
     expect(centsForBig(100)).toBe(100);
-    expect(cnyCentsForUsdCents(100, 7.2)).toBe(720);
-    expect(cnyCentsForUsdCents(0, 7.2)).toBe(0);
-    expect(usdForBig(0)).toBe(0);
+    expect(cnyCentsForEurCents(100, 7.8)).toBe(780);
+    expect(cnyCentsForEurCents(0, 7.8)).toBe(0);
+    expect(eurForBig(0)).toBe(0);
   });
 
-  it('grosses up the Stripe fee like the backend', () => {
+  it('computes receiver-paid platform and Stripe fees like the backend', () => {
+    expect(platformFeeCents(5000, 300)).toBe(150);
+    expect(platformFeeCents(5000, 0)).toBe(0);
+    expect(stripeFeeCents(5000, 300, 25)).toBe(175);
+    expect(stripeFeeCents(0, 300, 25)).toBe(0);
+  });
+
+  it('keeps the legacy Stripe gross-up helper available', () => {
     expect(grossUpChargeCents(5000, 300, 25)).toBe(5181);
     expect(grossUpChargeCents(5000, 0, 0)).toBe(5000);
     expect(grossUpChargeCents(0, 300, 25)).toBe(0);
   });
 
   it('quotes ETH rounded up to 6 decimals', () => {
-    expect(ethAmountForUsd(50, 3000)).toBe('0.016667');
+    expect(ethAmountForEur(50, 3000)).toBe('0.016667');
     expect(ethAmountForBig(100, 3000)).toBe('0.000334');
-    expect(ethAmountForUsd(3000, 3000)).toBe('1');
-    expect(ethAmountForUsd(0, 3000)).toBe('0');
+    expect(ethAmountForEur(3000, 3000)).toBe('1');
+    expect(ethAmountForEur(0, 3000)).toBe('0');
   });
 
   it('converts decimal ETH strings to wei without float drift', () => {

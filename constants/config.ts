@@ -1,5 +1,5 @@
 import { MONTHLY_USD, annualUsd } from '../idif-backend/src/pricing';
-export { USD_PER_BIG, YEARLY_DISCOUNT_PERCENT } from '../idif-backend/src/pricing';
+export { EUR_PER_BIG, YEARLY_DISCOUNT_PERCENT } from '../idif-backend/src/pricing';
 
 export const TOKEN_SYMBOL = 'BIG';
 export const APP_LOCALES = ['en', 'zh', 'de', 'ja', 'fr', 'es', 'hi', 'ar', 'pt', 'id', 'ru', 'ko'] as const;

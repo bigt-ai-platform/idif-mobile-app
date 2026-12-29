@@ -14,17 +14,18 @@ import { CopyRow } from "@/components/ui/CopyRow";
 import { campaignService, type PledgeSubmission } from "@/services/campaignService";
 import { isBackendLive } from "@/services/backend/config";
 import { useT } from "@/hooks/useT";
-import { USD_PER_BIG } from "@/constants/config";
+import { EUR_PER_BIG } from "@/constants/config";
 import type {
   FundingPaymentConfigDto,
   StripePledgeIntentDto,
 } from "@/services/backend/api";
 import {
   centsForBig,
-  cnyCentsForUsdCents,
+  cnyCentsForEurCents,
   ethAmountForBig,
   ethereumPaymentUri,
-  grossUpChargeCents,
+  platformFeeCents,
+  stripeFeeCents,
 } from "@/utils/ethAmount";
 
 export interface PaymentModalProps {
@@ -91,29 +92,44 @@ export function PaymentModal({
     () =>
       ethAmountForBig(
         amount,
-        config?.usdPerEth ?? 3000,
-        config?.usdPerBig ?? USD_PER_BIG,
+        config?.eurPerEth ?? 3000,
+        config?.eurPerBig ?? EUR_PER_BIG,
       ),
-    [amount, config?.usdPerEth, config?.usdPerBig],
+    [amount, config?.eurPerEth, config?.eurPerBig],
   );
-  const usdCents = centsForBig(amount, config?.usdPerBig ?? USD_PER_BIG);
+  const eurCents = centsForBig(amount, config?.eurPerBig ?? EUR_PER_BIG);
   const stripeMethod = STRIPE_METHOD[method] ?? null;
   const fiatCurrency =
-    method === "CARD" ? config?.stripeCurrency ?? "usd" : "cny";
-  const cnyRate = config?.stripeCnyPerUsd ?? 7.2;
+    method === "CARD"
+      ? config?.stripeCurrency ?? "eur"
+      : method === "ALIPAY" || method === "WECHAT"
+        ? "cny"
+        : "eur";
+  const cnyRate = config?.stripeCnyPerEur ?? 7.8;
   const amountCents =
-    fiatCurrency === "cny" ? cnyCentsForUsdCents(usdCents, cnyRate) : usdCents;
+    fiatCurrency === "cny" ? cnyCentsForEurCents(eurCents, cnyRate) : eurCents;
   const feeFixedCents =
     fiatCurrency === "cny"
       ? Math.round((config?.stripeFeeFixedCents ?? 25) * cnyRate)
       : config?.stripeFeeFixedCents ?? 25;
-  const totalCents = grossUpChargeCents(
-    amountCents,
-    config?.stripeFeeBps ?? 300,
-    feeFixedCents,
+  const platformFeeBps = config?.platformFeeBps ?? 300;
+  const platformPercent = config?.platformFeePercent ?? platformFeeBps / 100;
+  const platformFee = platformFeeCents(amountCents, platformFeeBps);
+  const processingFee = stripeMethod
+    ? stripeFeeCents(amountCents, config?.stripeFeeBps ?? 300, feeFixedCents)
+    : 0;
+  const receiverNetCents = Math.max(
+    0,
+    amountCents - platformFee - processingFee,
   );
-  const feeCents = Math.max(0, totalCents - amountCents);
+  const totalCents = amountCents;
   const cardEnabled = Boolean(config?.stripeEnabled);
+  const stripeMethodAvailable = (value: StripeMethod): boolean => {
+    const methods = config?.stripeMethods;
+    return !methods || methods.length === 0 || methods.includes(value);
+  };
+  const stripeMethodDisabled = (value: StripeMethod): boolean =>
+    live && (!cardEnabled || !stripeMethodAvailable(value));
   const ethEnabled = Boolean(ethRecipientAddress);
   const ethUri = ethEnabled && ethRecipientAddress
     ? ethereumPaymentUri(ethRecipientAddress, ethAmount)
@@ -293,7 +309,7 @@ export function PaymentModal({
       return;
     }
 
-    if (!cardEnabled) {
+    if (!cardEnabled || !stripeMethodAvailable(stripeMethod ?? "card")) {
       setErrorMsg(
         t(
           "funding.cardNotConfigured",
@@ -507,9 +523,9 @@ export function PaymentModal({
           ) : (
             <>
               <View className="flex-row gap-2 mb-2">
-                {methodButton("CARD", t("funding.payCard", "Card"), !cardEnabled && live)}
-                {methodButton("ALIPAY", t("funding.payAlipay", "Alipay"), !cardEnabled && live)}
-                {methodButton("WECHAT", t("funding.payWechat", "WeChat"), !cardEnabled && live)}
+                {methodButton("CARD", t("funding.payCard", "Card"), stripeMethodDisabled("card"))}
+                {methodButton("ALIPAY", t("funding.payAlipay", "Alipay"), stripeMethodDisabled("alipay"))}
+                {methodButton("WECHAT", t("funding.payWechat", "WeChat"), stripeMethodDisabled("wechat_pay"))}
               </View>
               <View className="flex-row gap-2 mb-4">
                 {methodButton("BIG", "BIG")}
@@ -529,8 +545,18 @@ export function PaymentModal({
                       {amount.toLocaleString()} {currency}
                     </Text>
                     <Text className="text-xs text-stone-400">
-                      ≈ {formatFiat(usdCents, "usd")} USD ·{" "}
+                      ≈ {formatFiat(eurCents, "eur")} EUR ·{" "}
                       <T k="funding.directCreatorPayment">{"direct creator payment"}</T>
+                    </Text>
+                    <Text className="text-[10px] text-stone-500 mt-1 text-center">
+                      {t(
+                        "funding.platformFeeReceiverNote",
+                        `Platform fee ${platformPercent}% (${formatFiat(platformFee, "eur")}) is paid by the receiver.`,
+                        {
+                          percent: platformPercent,
+                          fee: formatFiat(platformFee, "eur"),
+                        },
+                      )}
                     </Text>
                   </View>
 
@@ -595,13 +621,23 @@ export function PaymentModal({
                           {ethAmount} ETH
                         </Text>
                         <Text className="text-xs text-stone-400 text-center">
-                          ≈ {formatFiat(usdCents, "usd")} USD · {amount.toLocaleString()} {currency}
+                          ≈ {formatFiat(eurCents, "eur")} EUR · {amount.toLocaleString()} {currency}
                         </Text>
                         <Text className="text-[10px] text-stone-500 mt-1">
                           {t(
                             "funding.ethRateNote",
-                            `Quoted at $${(config?.usdPerEth ?? 3000).toLocaleString()} per ETH.`,
-                            { rate: (config?.usdPerEth ?? 3000).toLocaleString() },
+                            `Quoted at €${(config?.eurPerEth ?? 3000).toLocaleString()} per ETH.`,
+                            { rate: (config?.eurPerEth ?? 3000).toLocaleString() },
+                          )}
+                        </Text>
+                        <Text className="text-[10px] text-stone-500 mt-1 text-center">
+                          {t(
+                            "funding.platformFeeReceiverNote",
+                            `Platform fee ${platformPercent}% (${formatFiat(platformFee, "eur")}) is paid by the receiver.`,
+                            {
+                              percent: platformPercent,
+                              fee: formatFiat(platformFee, "eur"),
+                            },
                           )}
                         </Text>
                       </View>
@@ -689,12 +725,35 @@ export function PaymentModal({
                           <T k="funding.cardStripeFee">{"Stripe processing fee"}</T>
                         </Text>
                         <Text className="text-xs text-stone-300">
-                          {formatFiat(feeCents, fiatCurrency)}
+                          {formatFiat(processingFee, fiatCurrency)}
+                        </Text>
+                      </View>
+                      <View className="flex-row justify-between mb-1">
+                        <Text className="text-xs text-stone-400">
+                          {t(
+                            "funding.platformFeeLabel",
+                            `Platform fee (${platformPercent}%) · receiver pays`,
+                            { percent: platformPercent },
+                          )}
+                        </Text>
+                        <Text className="text-xs text-stone-300">
+                          {formatFiat(platformFee, fiatCurrency)}
                         </Text>
                       </View>
                       <View className="flex-row justify-between pt-2 mt-1 border-t border-stone-800 mb-3">
                         <Text className="text-xs font-semibold text-white">
-                          <T k="funding.cardTotalCharge">{"Total charge"}</T>
+                          {t(
+                            "funding.receiverReceives",
+                            "Receiver receives",
+                          )}
+                        </Text>
+                        <Text className="text-sm font-bold text-primary/90">
+                          {formatFiat(receiverNetCents, fiatCurrency)}
+                        </Text>
+                      </View>
+                      <View className="flex-row justify-between mb-3">
+                        <Text className="text-xs font-semibold text-white">
+                          <T k="funding.cardTotalCharge">{"You pay"}</T>
                         </Text>
                         <Text className="text-sm font-bold text-primary/90">
                           {formatFiat(totalCents, fiatCurrency)}
@@ -702,7 +761,7 @@ export function PaymentModal({
                       </View>
                       <Text className="text-[11px] text-stone-500 leading-4">
                         <T k="funding.cardStripeNote">
-                          {"You will be sent to Stripe's secure hosted checkout. The pledge is settled only after Stripe confirms your payment."}
+                          {"You will be sent to Stripe's secure hosted checkout. The pledge is settled only after Stripe confirms your payment. The platform and Stripe fees are paid by the campaign receiver, not added to your charge."}
                         </T>
                       </Text>
                     </>

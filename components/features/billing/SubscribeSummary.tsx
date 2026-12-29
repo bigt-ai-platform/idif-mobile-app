@@ -1,6 +1,6 @@
 ﻿import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
-import { PlanDefinition, USD_PER_BIG } from "../../../constants/config";
+import { PlanDefinition, EUR_PER_BIG } from "../../../constants/config";
 import { nextPeriodEnd } from "../../../utils/entitlements";
 import { formatDate } from "../../../utils/format";
 import { useT } from "@/hooks/useT";
@@ -23,7 +23,7 @@ export function SubscribeSummary({
   const { t } = useT();
   const price =
     billingPeriod === "yearly" ? plan.priceYearly : plan.priceMonthly;
-  const bigEquivalent = Math.round(price / USD_PER_BIG);
+  const bigEquivalent = Math.round(price / EUR_PER_BIG);
   const nextEnd = nextPeriodEnd(billingPeriod);
 
   return (

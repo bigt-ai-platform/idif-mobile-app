@@ -19,7 +19,7 @@ import { useSettingsStore } from "@/store/settingsStore";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useT } from "@/hooks/useT";
 import { useNow } from "@/hooks/useNow";
-import { EQUITY_CAMPAIGNS_ENABLED, USD_PER_BIG } from "@/constants/config";
+import { EQUITY_CAMPAIGNS_ENABLED, EUR_PER_BIG } from "@/constants/config";
 import { useLedgerStore } from "@/store/ledgerStore";
 
 export default function SupportCampaignScreen(): React.JSX.Element {
@@ -35,8 +35,8 @@ export default function SupportCampaignScreen(): React.JSX.Element {
 
   const campaign = state.campaigns.find((c) => c.id === id);
 
-  const [amountUsd, setAmountUsd] = useState<number>(50);
-  const pledgeBig = Math.round(amountUsd / USD_PER_BIG);
+  const [amountEur, setAmountEur] = useState<number>(50);
+  const pledgeBig = Math.round(amountEur / EUR_PER_BIG);
   const [isAnon, setIsAnon] = useState(false);
   const [riskConfirmed, setRiskConfirmed] = useState(false);
   const [activePayment, setActivePayment] = useState<{
@@ -104,12 +104,12 @@ export default function SupportCampaignScreen(): React.JSX.Element {
     );
   });
 
-  const equityUnits = isEquity ? Math.round(amountUsd * 2) : 0;
+  const equityUnits = isEquity ? Math.round(amountEur * 2) : 0;
   const equityReady = !isEquity || campaign.tokenApproved === true;
   const canPledge =
     !isCreator &&
     !isClosed &&
-    amountUsd > 0 &&
+    amountEur > 0 &&
     pledgeBig > 0 &&
     equityReady &&
     (!isEquity || (userHasKyc && riskConfirmed));
@@ -153,7 +153,7 @@ export default function SupportCampaignScreen(): React.JSX.Element {
         <View className="flex-row items-center justify-between mb-4">
           <ModelTag model={campaign.model} size="md" />
           <Text className="text-xs text-stone-400">
-            Target: {campaign.goal.toLocaleString()} BIG ≈ ${(campaign.goal * USD_PER_BIG).toLocaleString()}
+            Target: {campaign.goal.toLocaleString()} BIG ≈ €{(campaign.goal * EUR_PER_BIG).toLocaleString()}
           </Text>
         </View>
 
@@ -164,12 +164,12 @@ export default function SupportCampaignScreen(): React.JSX.Element {
         )}
 
         <AmountInput
-          value={amountUsd}
-          onChangeValue={setAmountUsd}
-          currency="USD"
-          tokenRate={1 / USD_PER_BIG}
+          value={amountEur}
+          onChangeValue={setAmountEur}
+          currency="EUR"
+          tokenRate={1 / EUR_PER_BIG}
           tokenSymbol="BIG"
-          rateNote={`1 BIG = $${USD_PER_BIG.toFixed(2)}`}
+          rateNote={`1 BIG = €${EUR_PER_BIG.toFixed(2)}`}
           presets={[10, 25, 50, 100]}
         />
 

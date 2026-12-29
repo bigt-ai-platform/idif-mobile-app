@@ -23,7 +23,7 @@ import { EvidenceModal } from "@/components/features/funding/EvidenceModal";
 import { shortenHash } from "@/utils/format";
 import { useT } from "@/hooks/useT";
 import { useToast } from "@/hooks";
-import { EQUITY_CAMPAIGNS_ENABLED, PUBLIC_APP_URL, USD_PER_BIG } from "@/constants/config";
+import { EQUITY_CAMPAIGNS_ENABLED, PUBLIC_APP_URL, EUR_PER_BIG } from "@/constants/config";
 import { useLedgerStore } from "@/store/ledgerStore";
 import { useWalletStore } from "@/store/walletStore";
 import { ethereumAddressFromWallet } from "@/lib/wallet/ethereum";
@@ -274,7 +274,7 @@ export default function CampaignDetailScreen(): React.JSX.Element {
                 {campaign.raised.toLocaleString()} BIG
               </Text>
               <Text className="text-[11px] text-stone-400">
-                ≈ ${(campaign.raised * USD_PER_BIG).toLocaleString(undefined, { maximumFractionDigits: 2 })} USD
+                ≈ €{(campaign.raised * EUR_PER_BIG).toLocaleString(undefined, { maximumFractionDigits: 2 })} EUR
               </Text>
             </View>
             <View className="items-end">
@@ -283,7 +283,7 @@ export default function CampaignDetailScreen(): React.JSX.Element {
                 {campaign.goal.toLocaleString()} {campaign.currency}
               </Text>
               <Text className="text-[11px] text-stone-400">
-                ≈ ${(campaign.goal * USD_PER_BIG).toLocaleString(undefined, { maximumFractionDigits: 2 })} USD
+                ≈ €{(campaign.goal * EUR_PER_BIG).toLocaleString(undefined, { maximumFractionDigits: 2 })} EUR
               </Text>
             </View>
           </View>

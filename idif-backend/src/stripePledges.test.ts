@@ -19,12 +19,14 @@ function withStripeEnv<T>(fn: () => Promise<T> | T): Promise<T> {
     STRIPE_FEE_BPS: process.env.STRIPE_FEE_BPS,
     STRIPE_FEE_FIXED_CENTS: process.env.STRIPE_FEE_FIXED_CENTS,
     STRIPE_CURRENCY: process.env.STRIPE_CURRENCY,
+    IDIF_PLATFORM_FEE_BPS: process.env.IDIF_PLATFORM_FEE_BPS,
   };
   process.env.STRIPE_SECRET_KEY = SECRET;
   process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
   process.env.STRIPE_FEE_BPS = '300';
   process.env.STRIPE_FEE_FIXED_CENTS = '25';
-  process.env.STRIPE_CURRENCY = 'usd';
+  process.env.STRIPE_CURRENCY = 'eur';
+  process.env.IDIF_PLATFORM_FEE_BPS = '300';
   return Promise.resolve(fn()).finally(() => {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];
@@ -44,11 +46,14 @@ function intentRecord(
     backerDid: 'did:key:z6Mkbacker',
     amount: 100,
     currency: 'BIG',
-    fiatCurrency: 'usd',
+    fiatCurrency: 'eur',
     method: 'card',
     amountCents: 5000,
-    feeCents: 181,
-    totalCents: 5181,
+    feeCents: 325,
+    platformFeeCents: 150,
+    platformFeeBps: 300,
+    stripeFeeCents: 175,
+    totalCents: 5000,
     anon: false,
     units: null,
     status: 'pending',
@@ -89,6 +94,9 @@ function fakeStore() {
         method: input.method,
         amountCents: input.amountCents,
         feeCents: input.feeCents,
+        platformFeeCents: input.platformFeeCents,
+        platformFeeBps: input.platformFeeBps,
+        stripeFeeCents: input.stripeFeeCents,
         totalCents: input.totalCents,
         anon: input.anon,
         units: input.units,
@@ -194,16 +202,20 @@ test('creates a card Checkout Session priced from the BIG pledge in USD', async 
       fetchImpl,
     });
     assert.equal(result.intent.amountCents, 5000);
-    assert.equal(result.intent.feeCents, 181);
-    assert.equal(result.intent.totalCents, 5181);
+    assert.equal(result.intent.feeCents, 325);
+    assert.equal(result.intent.platformFeeCents, 150);
+    assert.equal(result.intent.stripeFeeCents, 175);
+    assert.equal(result.intent.platformFeeBps, 300);
+    assert.equal(result.intent.totalCents, 5000);
+    assert.equal(result.intent.receiverNetCents, 4675);
     assert.equal(result.intent.checkoutUrl, 'https://checkout.stripe.test/c/pay/cs_test_1');
     assert.equal(result.intent.txRef, `stripe-intent:${result.intent.id}`);
   });
   assert.match(sentUrl, /\/v1\/checkout\/sessions$/);
   const body = sentBody as unknown as URLSearchParams;
   assert.equal(body.get('line_items[0][price_data][unit_amount]'), '5000');
-  assert.equal(body.get('line_items[1][price_data][unit_amount]'), '181');
-  assert.equal(body.get('line_items[0][price_data][currency]'), 'usd');
+  assert.equal(body.get('line_items[1][price_data][unit_amount]'), null);
+  assert.equal(body.get('line_items[0][price_data][currency]'), 'eur');
   assert.equal(body.get('payment_method_types[0]'), 'card');
   assert.equal(body.get('metadata[kind]'), 'idif_pledge');
   assert.equal(body.get('metadata[intentId]'), resultId(fake));
@@ -229,20 +241,24 @@ test('creates Alipay and WeChat Pay Checkout Sessions in CNY', async () => {
         campaignId: 'campaign-1',
         amount: 5000,
         method,
-        cnyPerUsd: 7.2,
+        cnyPerEur: 7.8,
+        platformFeeBps: 300,
         fetchImpl,
       });
       assert.equal(result.intent.method, method);
       assert.equal(result.intent.fiatCurrency, 'cny');
-      assert.equal(result.intent.amountCents, 36000);
-      assert.equal(result.intent.totalCents, 37299);
-      assert.equal(result.intent.feeCents, 1299);
+      assert.equal(result.intent.amountCents, 39000);
+      assert.equal(result.intent.totalCents, 39000);
+      assert.equal(result.intent.platformFeeCents, 1170);
+      assert.equal(result.intent.stripeFeeCents, 1365);
+      assert.equal(result.intent.feeCents, 2535);
+      assert.equal(result.intent.receiverNetCents, 36465);
     });
     const body = sentBody as unknown as URLSearchParams;
     assert.equal(body.get('payment_method_types[0]'), method);
     assert.equal(body.get('line_items[0][price_data][currency]'), 'cny');
-    assert.equal(body.get('line_items[0][price_data][unit_amount]'), '36000');
-    assert.equal(body.get('line_items[1][price_data][unit_amount]'), '1299');
+    assert.equal(body.get('line_items[0][price_data][unit_amount]'), '39000');
+    assert.equal(body.get('line_items[1][price_data][unit_amount]'), null);
     if (method === 'wechat_pay') {
       assert.equal(body.get('payment_method_options[wechat_pay][client]'), 'web');
     }
@@ -289,15 +305,15 @@ test('webhook settles a pledge only after re-reading the paid session from Strip
       id: 'cs_test_1',
       status: 'complete',
       payment_status: 'paid',
-      amount_total: 5181,
-      currency: 'usd',
+      amount_total: 5000,
+      currency: 'eur',
       metadata: { kind: 'idif_pledge', intentId: 'intent-1' },
       payment_intent: {
         id: 'pi_1',
         status: 'succeeded',
-        amount: 5181,
-        amount_received: 5181,
-        currency: 'usd',
+        amount: 5000,
+        amount_received: 5000,
+        currency: 'eur',
         metadata: { kind: 'idif_pledge', intentId: 'intent-1' },
         latest_charge: { id: 'ch_1', refunded: false, disputed: false, amount_refunded: 0 },
       },
@@ -306,8 +322,8 @@ test('webhook settles a pledge only after re-reading the paid session from Strip
   const event = signedEvent('checkout.session.completed', {
     id: 'cs_test_1',
     payment_status: 'paid',
-    amount_total: 5181,
-    currency: 'usd',
+    amount_total: 5000,
+    currency: 'eur',
     metadata: { kind: 'idif_pledge', intentId: 'intent-1', campaignId: 'campaign-1' },
   });
   await withStripeEnv(async () => {

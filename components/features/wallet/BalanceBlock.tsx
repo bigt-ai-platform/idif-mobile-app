@@ -38,13 +38,13 @@ export function BalanceBlock({ amountBig, amountUsd }: BalanceBlockProps) {
         </View>
       </View>
 
-      {/* USD Equivalent and Conversion Rate */}
+      {/* EUR Equivalent and Conversion Rate */}
       <View className="flex-row items-center justify-between mt-2 pt-2 border-t border-border/30">
         <Text className="text-xs text-muted font-medium">
-          {known ? `≈ $${amountUsd.toLocaleString()} USD` : 'Open your wallet to see funds'}
+          {known ? `≈ €${amountUsd.toLocaleString()} EUR` : 'Open your wallet to see funds'}
         </Text>
         {known ? (
-          <Text className="text-[11px] text-muted/70"><T k="auto.8d0aa9969a">{"1 BIG ≈ $0.01"}</T></Text>
+          <Text className="text-[11px] text-muted/70"><T k="auto.8d0aa9969a">{"1 BIG ≈ €0.01"}</T></Text>
         ) : null}
       </View>
     </LinearGradient>

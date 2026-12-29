@@ -2468,6 +2468,9 @@ export class IdifStore {
     method: StripePledgeIntentRecord['method'];
     amountCents: number;
     feeCents: number;
+    platformFeeCents: number;
+    platformFeeBps: number;
+    stripeFeeCents: number;
     totalCents: number;
     anon: boolean;
     units: number | null;
@@ -2477,8 +2480,9 @@ export class IdifStore {
     const res = await this.pool.query(
       `INSERT INTO stripe_pledge_intents
          (id, campaign_id, backer_hash, backer_did, amount, currency, fiat_currency,
-          method, amount_cents, fee_cents, total_cents, anon, units, tx_ref, expires_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+          method, amount_cents, fee_cents, platform_fee_cents, platform_fee_bps,
+          stripe_fee_cents, total_cents, anon, units, tx_ref, expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
        RETURNING *`,
       [
         input.id,
@@ -2491,6 +2495,9 @@ export class IdifStore {
         input.method,
         input.amountCents,
         input.feeCents,
+        input.platformFeeCents,
+        input.platformFeeBps,
+        input.stripeFeeCents,
         input.totalCents,
         input.anon,
         input.units,
@@ -2527,6 +2534,29 @@ export class IdifStore {
       [id],
     );
     return res.rows[0] ? stripePledgeIntentRow(res.rows[0]) : null;
+  }
+
+  /** Runtime platform settings managed by admins (e.g. platform_fee_bps). */
+  async platformSetting(key: string): Promise<string | null> {
+    const res = await this.pool.query(
+      'SELECT value FROM platform_settings WHERE key=$1',
+      [key],
+    );
+    return res.rows[0] ? String(res.rows[0].value) : null;
+  }
+
+  async setPlatformSetting(
+    key: string,
+    value: string,
+    updatedBy: string,
+  ): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO platform_settings (key, value, updated_by, updated_at)
+       VALUES ($1,$2,$3,now())
+       ON CONFLICT (key) DO UPDATE
+         SET value=EXCLUDED.value, updated_by=EXCLUDED.updated_by, updated_at=now()`,
+      [key, value, updatedBy],
+    );
   }
 
   async stripePledgeIntentByPaymentIntent(
@@ -3190,6 +3220,9 @@ const stripePledgeIntentRow = (r: Row): StripePledgeIntentRecord => ({
   method: (String(r.method ?? 'card') as StripePledgeIntentRecord['method']),
   amountCents: Number(r.amount_cents),
   feeCents: Number(r.fee_cents),
+  platformFeeCents: Number(r.platform_fee_cents ?? 0),
+  platformFeeBps: Number(r.platform_fee_bps ?? 0),
+  stripeFeeCents: Number(r.stripe_fee_cents ?? 0),
   totalCents: Number(r.total_cents),
   anon: r.anon === true,
   units: r.units === null || r.units === undefined ? null : Number(r.units),

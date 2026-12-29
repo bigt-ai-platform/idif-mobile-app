@@ -1,7 +1,7 @@
 import React from "react";
 import { View, Text, TouchableOpacity } from "react-native";
 import { ProjectedPaymentRequest } from "../../../domain/projectors";
-import { USD_PER_BIG } from "../../../constants/config";
+import { EUR_PER_BIG } from "../../../constants/config";
 import { shortenHash } from "../../../utils/format";
 import { useT } from "@/hooks/useT";
 import { useNow } from "@/hooks/useNow";
@@ -26,7 +26,7 @@ export function PaymentRequestRow({
   const { t } = useT();
 
   const usdValue =
-    request.token === "BIG" ? request.amount * USD_PER_BIG : request.amount;
+    request.token === "BIG" ? request.amount * EUR_PER_BIG : request.amount;
 
   const dueTime = new Date(request.due).getTime();
   const now = useNow();

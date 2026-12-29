@@ -251,9 +251,9 @@
     "openCheckoutFailed": "Could not open the card checkout page. Use the button below to try again.",
     "cardPayTitle": "Pay by card (Stripe)",
     "cardPledgeValue": "Pledge value",
-    "cardStripeFee": "Stripe processing fee",
-    "cardTotalCharge": "Total charge",
-    "cardStripeNote": "You will be sent to Stripe's secure hosted checkout. The pledge is settled only after Stripe confirms your payment.",
+    "cardStripeFee": "Stripe fee (est.) · receiver pays",
+    "cardTotalCharge": "You pay",
+    "cardStripeNote": "You will be sent to Stripe's secure hosted checkout. The pledge is settled only after Stripe confirms your payment. The platform and Stripe fees are paid by the campaign receiver, not added to your charge.",
     "openStripeCheckout": "Open Stripe checkout",
     "checkCardPayment": "I've paid — check status",
     "ethTxHashRequired": "Enter the 0x… transaction hash returned by your Ethereum wallet.",
@@ -279,7 +279,10 @@
     "alipayPayTitle": "Pay with Alipay (Stripe, CNY)",
     "wechatPayTitle": "Pay with WeChat Pay (Stripe, CNY)",
     "payByAlipay": "Pay with Alipay",
-    "payByWechat": "Pay with WeChat"
+    "payByWechat": "Pay with WeChat",
+    "platformFeeLabel": "Platform fee ({{percent}}%) · receiver pays",
+    "platformFeeReceiverNote": "Platform fee {{percent}}% ({{fee}}) is paid by the receiver.",
+    "receiverReceives": "Receiver receives"
   },
   "feed": {
     "forYou": "추천",
@@ -1368,7 +1371,7 @@
     "ab4e649f29": "탭하여 복사",
     "d80b5cd998": "기록은 원장에 앵커되면 변경할 수 없습니다.",
     "396a220e3e": "사용 가능 잔액",
-    "8d0aa9969a": "1 BIG ≈ $0.01",
+    "8d0aa9969a": "1 BIG ≈ €0.01",
     "309f24b4f6": "수신자 주소",
     "1fd79b9555": "메모",
     "aab206f712": "요청 공유",

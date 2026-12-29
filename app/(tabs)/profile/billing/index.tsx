@@ -23,7 +23,7 @@ import {
   RenewBanner,
 } from "../../../../components/features/billing";
 import { QRCard } from "../../../../components/ui/QRCard";
-import { PLANS, PlanDefinition, PLAN_PURCHASE_MODE, USD_PER_BIG } from "../../../../constants/config";
+import { PLANS, PlanDefinition, PLAN_PURCHASE_MODE, EUR_PER_BIG } from "../../../../constants/config";
 import { useIdifState } from "../../../../hooks/useIdifState";
 import { useAuthStore } from "../../../../store/authStore";
 import { getEntitlements } from "../../../../utils/entitlements";
@@ -148,7 +148,7 @@ export default function BillingScreen() {
         await verifyPlanPayment({
           txRef,
           planId: 'Freelancer',
-          amount: Math.round(PLANS.Freelancer.priceMonthly / USD_PER_BIG),
+          amount: Math.round(PLANS.Freelancer.priceMonthly / EUR_PER_BIG),
         });
       }
       await chainService.anchor('subscription', {

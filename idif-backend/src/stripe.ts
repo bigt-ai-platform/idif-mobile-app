@@ -105,8 +105,8 @@ export interface StripeRuntimeConfig {
   toleranceSec: number;
   ttlMinutes: number;
   currency: string;
-  minUsd: number;
-  maxUsd: number;
+  minEur: number;
+  maxEur: number;
   feeBps: number;
   feeFixedCents: number;
 }
@@ -124,9 +124,15 @@ function clamp(value: number, min: number, max: number): number {
 export function stripeRuntimeConfig(env: NodeJS.ProcessEnv = process.env): StripeRuntimeConfig {
   const secretKey = (env.STRIPE_SECRET_KEY ?? '').trim();
   const webhookSecret = (env.STRIPE_WEBHOOK_SECRET ?? '').trim();
-  const currency = (env.STRIPE_CURRENCY ?? 'usd').trim().toLowerCase() || 'usd';
-  const minUsd = Math.max(0.5, envNumber(env.STRIPE_MIN_USD ?? env.STRIPE_CREDIT_MIN_EUR, 1));
-  const maxUsd = Math.max(minUsd, envNumber(env.STRIPE_MAX_USD ?? env.STRIPE_CREDIT_MAX_EUR, 10000));
+  const currency = (env.STRIPE_CURRENCY ?? 'eur').trim().toLowerCase() || 'eur';
+  const minEur = Math.max(
+    0.5,
+    envNumber(env.STRIPE_MIN_EUR ?? env.STRIPE_MIN_USD ?? env.STRIPE_CREDIT_MIN_EUR, 1),
+  );
+  const maxEur = Math.max(
+    minEur,
+    envNumber(env.STRIPE_MAX_EUR ?? env.STRIPE_MAX_USD ?? env.STRIPE_CREDIT_MAX_EUR, 10000),
+  );
   return {
     secretKey,
     webhookSecret,
@@ -134,8 +140,8 @@ export function stripeRuntimeConfig(env: NodeJS.ProcessEnv = process.env): Strip
     toleranceSec: clamp(envNumber(env.STRIPE_WEBHOOK_TOLERANCE_SEC, 300), 30, 3600),
     ttlMinutes: clamp(envNumber(env.STRIPE_CREDIT_TTL_MINUTES, 60), 31, 1440),
     currency,
-    minUsd,
-    maxUsd,
+    minEur,
+    maxEur,
     feeBps: clamp(envNumber(env.STRIPE_FEE_BPS, 300), 0, 9999),
     feeFixedCents: Math.max(0, Math.round(envNumber(env.STRIPE_FEE_FIXED_CENTS, 25))),
   };

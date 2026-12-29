@@ -20,7 +20,7 @@ import {
   PLANS,
   PLATFORM_ADDRESS,
   SUBSCRIPTION_MEMO_PREFIX,
-  USD_PER_BIG,
+  EUR_PER_BIG,
   PLAN_PURCHASE_MODE,
 } from "../../../../constants/config";
 import { useAuthStore } from "../../../../store/authStore";
@@ -51,7 +51,7 @@ export default function SubscribeScreen() {
     | "yearly";
   const price =
     billingPeriod === "yearly" ? plan.priceYearly : plan.priceMonthly;
-  const amountBig = Math.round(price / USD_PER_BIG);
+  const amountBig = Math.round(price / EUR_PER_BIG);
   const memo = `${SUBSCRIPTION_MEMO_PREFIX}:${plan.id}`;
 
   const [step, setStep] = useState<1 | 2 | 3>(1);

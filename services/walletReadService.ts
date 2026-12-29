@@ -5,6 +5,7 @@ import { isBackendLive } from './backend/config';
 import { defaultL0Url, defaultL1OrderUrl } from '@/constants/chains';
 import { hexToBytes } from './backend/did';
 import { PERSONA_BASE_BALANCES } from '@/data/demoPersonaBalances';
+import { EUR_PER_BIG } from '@/constants/config';
 import type { WalletFile } from './walletFileService';
 
 export interface WalletBalances {
@@ -161,8 +162,6 @@ export const walletReadService = {
         balanceKnown = l0Known || l1Known;
       }
     }
-    const bigToUsdRate = 0.5;
-
     // Owned project tokens come from confirmed ORDER outputs. Confirmed
     // pledges are reconciled against those outputs: whatever ORDER has not
     // delivered yet stays pending, and when ORDER is unavailable ownership is
@@ -275,7 +274,7 @@ export const walletReadService = {
 
     return {
       availableBig: baseBig,
-      availableUsd: Math.round(baseBig * bigToUsdRate),
+      availableUsd: Number((baseBig * EUR_PER_BIG).toFixed(2)),
       balanceKnown,
       l0Big,
       l1Big,
@@ -294,7 +293,7 @@ export const walletReadService = {
     return {
       address: activeDid,
       totalBig,
-      totalUsd: Math.round(totalBig * 0.5),
+      totalUsd: Number((totalBig * EUR_PER_BIG).toFixed(2)),
       balanceKnown: balances.balanceKnown,
       l0Big: balances.l0Big,
       l1Big: balances.l1Big,

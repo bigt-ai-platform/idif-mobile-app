@@ -3,19 +3,24 @@
  *
  * Mirrors ../router's `stripeCredits` service with campaign semantics:
  *  - the app creates a fixed-amount Checkout Session for a BIG pledge;
- *  - the fiat amount is the pledge's USD value (BIG × USD_PER_BIG) plus the
- *    grossed-up Stripe fee shown as its own line;
+ *  - the fiat amount is the pledge's EUR value (BIG × EUR_PER_BIG), charged to
+ *    the backer without a Stripe surcharge; the IDIF platform fee and Stripe
+ *    processing fee are paid by the campaign receiver;
  *  - the signed pledge is NOT written from the browser redirect. A
  *    signature-verified webhook re-reads the Checkout Session from Stripe and
  *    verifies the captured charge before IDIF records a settled pledge.
  */
 import { randomBytes } from 'node:crypto';
-import { centsForBig, cnyCentsForUsdCents, cnyPerUsd, USD_PER_BIG } from './rates.ts';
+import { centsForBig, cnyCentsForEurCents, cnyPerEur, EUR_PER_BIG } from './rates.ts';
+import {
+  platformFeeBpsFromEnv,
+  platformFeeCents,
+  stripeProcessingFeeCents,
+} from './platformFees.ts';
 import {
   StripeClient,
   StripeSignatureError,
   StripeError,
-  grossUpStripeChargeCents,
   normalizeStripeFiatMethod,
   stripeApiConfigured,
   stripeId,
@@ -42,7 +47,12 @@ export interface StripePledgeIntentRecord {
   fiatCurrency: string;
   method: StripeFiatMethod;
   amountCents: number;
+  /** Total fees paid by the campaign receiver (platform + Stripe). */
   feeCents: number;
+  platformFeeCents: number;
+  platformFeeBps: number;
+  stripeFeeCents: number;
+  /** Amount charged to the backer (pledge value; fees are receiver-paid). */
   totalCents: number;
   anon: boolean;
   units: number | null;
@@ -66,6 +76,11 @@ export interface StripePledgeIntentView {
   method: StripeFiatMethod;
   amountCents: number;
   feeCents: number;
+  platformFeeCents: number;
+  platformFeeBps: number;
+  stripeFeeCents: number;
+  /** Net amount the campaign receiver keeps after receiver-paid fees. */
+  receiverNetCents: number;
   totalCents: number;
   checkoutUrl: string | null;
   checkoutSessionId: string | null;
@@ -101,6 +116,9 @@ export interface StripePledgeStore {
     method: StripeFiatMethod;
     amountCents: number;
     feeCents: number;
+    platformFeeCents: number;
+    platformFeeBps: number;
+    stripeFeeCents: number;
     totalCents: number;
     anon: boolean;
     units: number | null;
@@ -178,6 +196,10 @@ export function serializeStripePledgeIntent(
     method: row.method,
     amountCents: row.amountCents,
     feeCents: row.feeCents,
+    platformFeeCents: row.platformFeeCents,
+    platformFeeBps: row.platformFeeBps,
+    stripeFeeCents: row.stripeFeeCents,
+    receiverNetCents: Math.max(0, row.amountCents - row.feeCents),
     totalCents: row.totalCents,
     checkoutUrl: row.checkoutUrl,
     checkoutSessionId: row.checkoutSessionId,
@@ -235,8 +257,10 @@ export async function createStripePledgeIntent(
     amount: number;
     /** Stripe Checkout method: card (first), alipay (CNY) or wechat_pay (CNY). */
     method?: string;
-    /** Test override for USD→CNY; production reads the cached spot rate. */
-    cnyPerUsd?: number;
+    /** Test override for EUR→CNY; production reads the cached spot rate. */
+    cnyPerEur?: number;
+    /** Platform fee override (basis points); defaults to env/admin config. */
+    platformFeeBps?: number;
     anon?: boolean;
     units?: number | null;
     fetchImpl?: FetchLike;
@@ -274,45 +298,46 @@ export async function createStripePledgeIntent(
     );
   }
 
-  const usdCents = centsForBig(amount, USD_PER_BIG);
-  if (!Number.isSafeInteger(usdCents) || usdCents <= 0) {
+  const eurCents = centsForBig(amount, EUR_PER_BIG);
+  if (!Number.isSafeInteger(eurCents) || eurCents <= 0) {
     throw new StripePledgeError(400, 'invalid_amount', 'The pledge amount is too small for an online payment.');
   }
-  const minCents = Math.round(config.minUsd * 100);
-  const maxCents = Math.round(config.maxUsd * 100);
-  if (usdCents < minCents) {
+  const minCents = Math.round(config.minEur * 100);
+  const maxCents = Math.round(config.maxEur * 100);
+  if (eurCents < minCents) {
     throw new StripePledgeError(
       400,
       'invalid_amount',
-      `The minimum online pledge is $${config.minUsd.toFixed(2)}.`,
+      `The minimum online pledge is €${config.minEur.toFixed(2)}.`,
     );
   }
-  if (usdCents > maxCents) {
+  if (eurCents > maxCents) {
     throw new StripePledgeError(
       400,
       'invalid_amount',
-      `The maximum online pledge is $${config.maxUsd.toFixed(2)}.`,
+      `The maximum online pledge is €${config.maxEur.toFixed(2)}.`,
     );
   }
 
   const fiatCurrency = method === 'card' ? config.currency : 'cny';
-  let amountCents = usdCents;
+  let amountCents = eurCents;
   let feeFixedCents = config.feeFixedCents;
   if (fiatCurrency === 'cny') {
     const cnyRate =
-      params.cnyPerUsd && params.cnyPerUsd > 0 ? params.cnyPerUsd : await cnyPerUsd();
-    amountCents = cnyCentsForUsdCents(usdCents, cnyRate);
+      params.cnyPerEur && params.cnyPerEur > 0 ? params.cnyPerEur : await cnyPerEur();
+    amountCents = cnyCentsForEurCents(eurCents, cnyRate);
     feeFixedCents = Math.round(config.feeFixedCents * cnyRate);
     if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
       throw new StripePledgeError(400, 'invalid_amount', 'The pledge amount is too small for Alipay or WeChat Pay.');
     }
   }
-  const totalCents = grossUpStripeChargeCents(
-    amountCents,
-    config.feeBps,
-    feeFixedCents,
-  );
-  const feeCents = totalCents - amountCents;
+  // The backer pays the pledge value only. The platform fee and Stripe's
+  // processing fee are deducted from the campaign receiver's proceeds.
+  const platformFeeBps = params.platformFeeBps ?? platformFeeBpsFromEnv();
+  const platformFee = platformFeeCents(amountCents, platformFeeBps);
+  const stripeFee = stripeProcessingFeeCents(amountCents, config.feeBps, feeFixedCents);
+  const feeCents = platformFee + stripeFee;
+  const totalCents = amountCents;
   const anon = params.anon === true;
   const units =
     params.units === undefined || params.units === null || !Number.isFinite(Number(params.units))
@@ -347,6 +372,9 @@ export async function createStripePledgeIntent(
     method,
     amountCents,
     feeCents,
+    platformFeeCents: platformFee,
+    platformFeeBps,
+    stripeFeeCents: stripeFee,
     totalCents,
     anon,
     units,
@@ -367,7 +395,7 @@ export async function createStripePledgeIntent(
       intentId: id,
       campaignId,
       amountCents,
-      feeCents,
+      feeCents: 0,
       currency: fiatCurrency,
       method,
       expiresAt,
@@ -411,7 +439,7 @@ export async function getStripePledgeIntent(params: {
   }
   const intent = await params.store.stripePledgeIntent(id);
   if (!intent || intent.backerDid !== params.backerDid) {
-    throw new StripePledgeError(404, 'stripe_intent_not_found', 'Card payment request not found.');
+    throw new StripePledgeError(404, 'stripe_intent_not_found', 'Online payment request not found.');
   }
   const now = params.now ?? new Date();
   if (intent.status === 'pending' && Date.parse(intent.expiresAt) <= now.getTime()) {

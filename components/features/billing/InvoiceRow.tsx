@@ -1,7 +1,7 @@
 ﻿import React from 'react';
 import { View, Text } from 'react-native';
 import { SignedRecord } from '../../../types/records';
-import { PLANS, USD_PER_BIG } from '../../../constants/config';
+import { PLANS, EUR_PER_BIG } from '../../../constants/config';
 import { formatDate } from '../../../utils/format';
 import { useT } from '@/hooks/useT';
 import { CopyRow } from '../../ui/CopyRow';
@@ -16,7 +16,7 @@ export function InvoiceRow({ invoice }: InvoiceRowProps) {
   const price = invoice.payload.billing === 'yearly'
     ? (plan?.priceYearly ?? 0)
     : (plan?.priceMonthly ?? 0);
-  const bigEquivalent = Math.round(price / USD_PER_BIG);
+  const bigEquivalent = Math.round(price / EUR_PER_BIG);
 
   return (
     <View className="p-4 rounded-2xl mb-3 bg-[#25211B] border border-[#35302A]">

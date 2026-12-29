@@ -23,8 +23,8 @@ import { ensureIdentity } from './backend/identity';
 import { utf8 } from './backend/did';
 import { signAndIssueEquity } from './equityClient';
 import { useWalletStore } from '@/store/walletStore';
-import { USD_PER_BIG } from '@/constants/config';
-import { centsForBig, grossUpChargeCents } from '@/utils/ethAmount';
+import { EUR_PER_BIG } from '@/constants/config';
+import { centsForBig } from '@/utils/ethAmount';
 
 export type PledgeSubmission =
   | { status: 'settled'; txid: string; txRef: string; verifiedAt: string }
@@ -485,21 +485,26 @@ export const campaignService = {
     return { ok: false, receiveAddress: null, receiveEthAddress: null };
   },
 
-  /** Payment methods and USD/ETH pricing for the pledge sheet. */
+  /** Payment methods and EUR/ETH pricing for the pledge sheet. */
   async getPaymentConfig(): Promise<FundingPaymentConfigDto> {
     const fallback: FundingPaymentConfigDto = {
       // Demo/mock builds show the card method so the flow can be exercised
       // without a live Stripe account. Production live builds require keys.
       stripeEnabled: !isBackendLive,
       stripeMethods: ['card', 'alipay', 'wechat_pay'],
-      stripeCurrency: 'usd',
-      stripeCnyPerUsd: 7.2,
+      stripeCurrency: 'eur',
+      stripeCnyPerEur: 7.8,
       stripeFeeBps: 300,
       stripeFeeFixedCents: 25,
-      stripeMinUsd: 1,
-      stripeMaxUsd: 10000,
-      usdPerBig: USD_PER_BIG,
-      usdPerEth: 3000,
+      stripeMinEur: 1,
+      stripeMaxEur: 10000,
+      eurPerBig: EUR_PER_BIG,
+      eurPerEth: 3000,
+      platformFeeBps: 300,
+      platformFeePercent: 3,
+      platformFeeSource: 'environment',
+      platformFeePaidBy: 'receiver',
+      stripeFeePaidBy: 'receiver',
     };
     if (!isBackendLive) return fallback;
     try {
@@ -537,11 +542,13 @@ export const campaignService = {
     const method = data.method === 'alipay' || data.method === 'wechat_pay'
       ? data.method
       : 'card';
-    const usdCents = centsForBig(data.amount);
-    const cnyRate = 7.2;
-    const amountCents = method === 'card' ? usdCents : Math.round(usdCents * cnyRate);
+    const eurCents = centsForBig(data.amount);
+    const cnyRate = 7.8;
+    const amountCents = method === 'card' ? eurCents : Math.round(eurCents * cnyRate);
     const fixedCents = method === 'card' ? 25 : Math.round(25 * cnyRate);
-    const totalCents = grossUpChargeCents(amountCents, 300, fixedCents);
+    const platformFee = Math.round((amountCents * 300) / 10_000);
+    const stripeFee = Math.min(amountCents, Math.ceil((amountCents * 300) / 10_000) + fixedCents);
+    const totalCents = amountCents;
     const id = `sim-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const now = new Date();
     return {
@@ -549,10 +556,14 @@ export const campaignService = {
       status: 'pending',
       amount: data.amount,
       currency: 'BIG',
-      fiatCurrency: method === 'card' ? 'usd' : 'cny',
+      fiatCurrency: method === 'card' ? 'eur' : 'cny',
       method,
       amountCents,
-      feeCents: totalCents - amountCents,
+      feeCents: platformFee + stripeFee,
+      platformFeeCents: platformFee,
+      platformFeeBps: 300,
+      stripeFeeCents: stripeFee,
+      receiverNetCents: Math.max(0, amountCents - platformFee - stripeFee),
       totalCents,
       checkoutUrl: null,
       checkoutSessionId: null,
@@ -603,7 +614,7 @@ export const campaignService = {
         submission: {
           status: 'failed',
           txRef: intent.txRef,
-          reason: `The card payment was ${intent.status}.`,
+          reason: `The online payment was ${intent.status}.`,
         },
       };
     }
