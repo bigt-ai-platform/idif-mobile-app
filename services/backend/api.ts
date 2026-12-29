@@ -130,6 +130,7 @@ export interface CampaignDto {
   deadline?: number | null;
   summaryCid?: string | null;
   ipId?: string | null;
+  receiveAddress?: string | null;
   status: string;
   raised: number;
   backers: number;
@@ -574,6 +575,7 @@ export async function createCampaign(input: {
   groupId?: string;
   summaryCid?: string;
   ipId?: string;
+  receiveAddress?: string;
   status?: string;
 }): Promise<{ campaignId: string; txid: string }> {
   const did = await myDid();
@@ -592,6 +594,7 @@ export async function createCampaign(input: {
       projectId: input.groupId ?? '',
       summaryCid: input.summaryCid,
       ipId: input.ipId,
+      receiveAddress: input.receiveAddress,
       status: (input.status ?? 'open') as never,
     } as never,
     did,

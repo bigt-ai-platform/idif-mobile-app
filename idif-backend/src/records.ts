@@ -427,6 +427,9 @@ function validateShape(r: SocialRecord): { ok: true } | { ok: false; error: stri
       if (r.ipId !== undefined && !stringWithin(r.ipId, 1, 128)) {
         return { ok: false, error: 'invalid ipId' };
       }
+      if (r.receiveAddress !== undefined && !stringWithin(r.receiveAddress, 1, 256)) {
+        return { ok: false, error: 'invalid receiveAddress' };
+      }
       return { ok: true };
     }
     case 'social.campaign-update': {

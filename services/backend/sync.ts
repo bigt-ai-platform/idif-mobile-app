@@ -323,6 +323,7 @@ function campaignRecords(
         deadline: iso(campaign.deadline, Date.now() + 30 * 86400000),
         termsCid: campaign.summaryCid ?? '',
         status: campaign.status === 'open' ? 'open' : 'closed',
+        receiveAddress: campaign.receiveAddress ?? undefined,
         tokenId: campaign.tokenId ?? undefined,
         equityStatus: campaign.equityStatus ?? undefined,
         tokenApproved: campaign.tokenApproved,

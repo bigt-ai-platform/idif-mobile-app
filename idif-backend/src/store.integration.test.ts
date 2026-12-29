@@ -2115,6 +2115,38 @@ maybe('account deletion also drops memberships and co-authorship', async () => {
   );
 });
 
+maybe('campaign stores and returns the creator receive address', async () => {
+  const owner = identity();
+  const campaignId = randomBytes(16).toString('hex');
+  const receiveAddress = '1CreatorWalletAddress000000000000000';
+  const result = await store!.apply(
+    event(owner.seed, {
+      type: 'social.campaign',
+      from: owner.did,
+      to: campaignId,
+      title: 'Receive address campaign',
+      campaignModel: 'reward',
+      goal: 500,
+      currency: 'BIG',
+      receiveAddress,
+      status: 'open',
+      ts: Date.now(),
+    }),
+  );
+  assert.equal(result.applied, true);
+  const detail = await store!.campaignDetail(campaignId, owner.did);
+  assert.equal(detail?.campaign.receiveAddress, receiveAddress);
+  const listed = await store!.campaignList({
+    ownerDid: owner.did,
+    limit: 50,
+  });
+  assert.equal(
+    listed.find((campaign) => campaign.campaignId === campaignId)
+      ?.receiveAddress,
+    receiveAddress,
+  );
+});
+
 test.after(async () => {
   if (!pool) return;
   await pool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);

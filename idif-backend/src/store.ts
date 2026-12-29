@@ -1263,14 +1263,15 @@ export class IdifStore {
           }
         }
         await q.query(
-          `INSERT INTO campaigns (campaign_id, owner_hash, owner_did, group_id, title, campaign_model, goal, currency, value_usd, token_id, deadline, summary_cid, ip_id, status, txid, ts)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+          `INSERT INTO campaigns (campaign_id, owner_hash, owner_did, group_id, title, campaign_model, goal, currency, value_usd, token_id, deadline, summary_cid, ip_id, receive_address, status, txid, ts)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
            ON CONFLICT (campaign_id) DO UPDATE
              SET group_id=EXCLUDED.group_id, title=EXCLUDED.title,
                  campaign_model=EXCLUDED.campaign_model, goal=EXCLUDED.goal,
                  currency=EXCLUDED.currency, value_usd=EXCLUDED.value_usd,
                  token_id=EXCLUDED.token_id, deadline=EXCLUDED.deadline,
                  summary_cid=EXCLUDED.summary_cid, ip_id=EXCLUDED.ip_id,
+                 receive_address=COALESCE(EXCLUDED.receive_address, campaigns.receive_address),
                  status=EXCLUDED.status, txid=EXCLUDED.txid, ts=EXCLUDED.ts`,
           [
             r.to,
@@ -1286,6 +1287,7 @@ export class IdifStore {
             effective.deadline,
             effective.summaryCid,
             text(r.ipId),
+            text(r.receiveAddress),
             text(r.status, 'open'),
             txid,
             ts,
@@ -2319,7 +2321,7 @@ export class IdifStore {
     const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
     const res = await this.pool.query(
       `SELECT c.campaign_id, c.owner_did, c.group_id, c.title, c.campaign_model, c.goal, c.currency,
-              c.value_usd, c.token_id, c.deadline, c.summary_cid, c.ip_id, c.status, c.txid,
+              c.value_usd, c.token_id, c.deadline, c.summary_cid, c.ip_id, c.receive_address, c.status, c.txid,
               EXTRACT(EPOCH FROM c.ts)*1000 AS ts,
               COALESCE((SELECT SUM(p.amount) FROM pledges p WHERE p.campaign_id=c.campaign_id AND p.status='settled'),0) AS raised,
               COALESCE((SELECT SUM(p.amount) FROM pledges p WHERE p.campaign_id=c.campaign_id AND p.status='pending'),0) AS pending_raised,
@@ -2336,7 +2338,7 @@ export class IdifStore {
   async campaignDetail(campaignId: string, viewerDid?: string) {
     const campaign = await this.pool.query(
       `SELECT c.campaign_id, c.owner_did, c.group_id, c.title, c.campaign_model, c.goal, c.currency,
-              c.value_usd, c.token_id, c.deadline, c.summary_cid, c.ip_id, c.status, c.txid,
+              c.value_usd, c.token_id, c.deadline, c.summary_cid, c.ip_id, c.receive_address, c.status, c.txid,
               EXTRACT(EPOCH FROM c.ts)*1000 AS ts,
               COALESCE((SELECT SUM(p.amount) FROM pledges p WHERE p.campaign_id=c.campaign_id AND p.status='settled'),0) AS raised,
               COALESCE((SELECT SUM(p.amount) FROM pledges p WHERE p.campaign_id=c.campaign_id AND p.status='pending'),0) AS pending_raised,
@@ -2812,6 +2814,7 @@ const campaignRow = (r: Row) => ({
     r.deadline === null || r.deadline === undefined ? null : Number(r.deadline),
   summaryCid: r.summary_cid,
   ipId: r.ip_id,
+  receiveAddress: r.receive_address ?? null,
   status: r.status,
   raised: Number(r.raised ?? 0),
   pendingRaised: Number(r.pending_raised ?? 0),

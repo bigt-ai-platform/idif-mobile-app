@@ -244,6 +244,7 @@ describe('social record mapping', () => {
         valueUsd: 50,
         deadline: '2026-12-31T23:59:59.000Z',
         termsCid: 'cid:bad',
+        receiveAddress: 'did:idif:creator-wallet',
         status: 'open',
       } as never,
       from,
@@ -252,5 +253,6 @@ describe('social record mapping', () => {
     expect(record.deadline).toBe(Date.parse('2026-12-31T23:59:59.000Z'));
     expect(record.campaignModel).toBe('reward');
     expect(record.summaryCid).toBeUndefined();
+    expect(record.receiveAddress).toBe('did:idif:creator-wallet');
   });
 });

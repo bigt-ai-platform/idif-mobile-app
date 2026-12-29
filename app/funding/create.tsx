@@ -23,6 +23,7 @@ import { RiskAckSheet } from "@/components/features/legal/RiskAckSheet";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useNow } from "@/hooks/useNow";
 import { useCampaignWizardStore } from "@/store/campaignWizardStore";
+import { useWalletStore } from "@/store/walletStore";
 
 const STEPS = [
   { id: 1, label: "Basics" },
@@ -39,6 +40,7 @@ export default function CreateCampaignScreen(): React.JSX.Element {
   const state = useIdifState();
   const activeDid = useAuthStore((s) => s.activeDid);
   const walletLocked = useAuthStore((s) => s.walletLocked);
+  const walletAddress = useWalletStore((s) => s.address);
   const now = useNow();
 
   const myProjects = useMemo(() => {
@@ -72,7 +74,8 @@ export default function CreateCampaignScreen(): React.JSX.Element {
   const model = draft.model;
   const goal = draft.goal;
   const days = draft.days;
-  const address = draft.address || activeDid || "";
+  const defaultReceiveAddress = walletAddress || activeDid || "";
+  const address = draft.address || defaultReceiveAddress;
   const story = draft.story;
   const coverUrl = draft.coverUrl;
   const milestones = draft.milestones;
@@ -191,7 +194,7 @@ export default function CreateCampaignScreen(): React.JSX.Element {
           termsCid: `cid:terms-${Date.now().toString(36)}`,
           story: story.trim(),
           coverUrl: coverUrl.trim() || undefined,
-          receiveAddress: (draft.address || activeDid || "").trim(),
+          receiveAddress: (draft.address || defaultReceiveAddress).trim(),
           milestones,
         },
         activeDid,

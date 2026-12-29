@@ -299,6 +299,7 @@ CREATE TABLE IF NOT EXISTS campaigns (
   deadline       BIGINT,
   summary_cid    TEXT,
   ip_id          TEXT,
+  receive_address TEXT,
   status         TEXT NOT NULL DEFAULT 'open',
   txid           TEXT NOT NULL,
   ts             TIMESTAMPTZ NOT NULL

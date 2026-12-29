@@ -180,6 +180,13 @@ export function buildSocialRecord(
       optional(record, 'groupId', isGroupId(p.projectId) ? p.projectId : undefined);
       optional(record, 'summaryCid', hex64(p.summaryCid) ?? hex64(p.termsCid));
       optional(record, 'ipId', p.ipId);
+      optional(
+        record,
+        'receiveAddress',
+        typeof p.receiveAddress === 'string' && p.receiveAddress.trim()
+          ? p.receiveAddress.trim()
+          : undefined,
+      );
       return record;
     }
     case 'campaign-update': {

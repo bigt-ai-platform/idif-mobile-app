@@ -86,6 +86,7 @@ export const campaignService = {
               currency: data.currency,
               deadline: data.deadline,
               milestones: data.milestones,
+              receiveAddress: data.receiveAddress ?? '',
               terms: data.termsCid,
             }),
           ),
@@ -109,6 +110,7 @@ export const campaignService = {
         deadlineMs: Date.parse(data.deadline),
         valueUsd: data.valueUsd,
         tokenId: isEquity ? undefined : data.tokenId,
+        receiveAddress: data.receiveAddress,
         // An app project id that is a real group id links the campaign to it.
         groupId: /^[0-9a-f]{64}$/.test(data.projectId) ? data.projectId : undefined,
         summaryCid: termsCid,
