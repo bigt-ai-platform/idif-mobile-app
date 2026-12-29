@@ -17,14 +17,20 @@ export interface AmountInputProps {
 export function AmountInput({
   value,
   onChangeValue,
-  currency = "USD",
-  tokenRate = 2,
+  currency = "EUR",
+  tokenRate = 100,
   tokenSymbol = "BIG",
   rateNote,
   presets = [25, 50, 100, 250],
   minAmount = 1,
 }: AmountInputProps): React.JSX.Element {
   const { t } = useT();
+  const symbol =
+    currency.toUpperCase() === "EUR"
+      ? "€"
+      : currency.toUpperCase() === "CNY"
+        ? "¥"
+        : "$";
 
   const handleTextChange = (text: string) => {
     const clean = text.replace(/[^0-9.]/g, "");
@@ -41,7 +47,7 @@ export function AmountInput({
       </Text>
 
       <View className="flex-row items-center bg-stone-900 border border-stone-700 rounded-xl px-4 py-3 min-h-[52px]">
-        <Text className="text-xl font-bold text-primary/90 mr-2">$</Text>
+        <Text className="text-xl font-bold text-primary/90 mr-2">{symbol}</Text>
         <TextInput
           value={value > 0 ? String(value) : ""}
           onChangeText={handleTextChange}
@@ -75,14 +81,14 @@ export function AmountInput({
                     : "bg-stone-800/80 border-stone-700"
                 }`}
                 accessibilityRole="button"
-                accessibilityLabel={`Preset $${preset}`}
+                accessibilityLabel={`Preset ${symbol}${preset}`}
               >
                 <Text
                   className={`text-sm font-semibold ${
                     isSelected ? "text-primary/90" : "text-stone-300"
                   }`}
                 >
-                  ${preset}
+                  {symbol}{preset}
                 </Text>
               </TouchableOpacity>
             );
