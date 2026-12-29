@@ -318,7 +318,9 @@ before the pledge is recorded.
 
 ![WeChat Pay via Stripe](assets/demo/28-pledge-wechat.jpg) ![Pledge with BIG](assets/demo/29-pledge-big.jpg)
 
-![Pledge with ETH](assets/demo/30-pledge-eth.jpg)
+**ETH** is offered when the campaign has an Ethereum receiving address (the
+campaign wizard derives one from the wallet's EC key); the sheet quotes the ETH
+amount from the EUR pledge value and verifies the transfer on Ethereum.
 
 Admins read and update the runtime platform fee with `GET/PUT
 /api/admin/platform-fee` (DID allowlist in `ADMIN_DIDS`); a stored override wins
@@ -328,8 +330,9 @@ over the environment default.
 
 ![Profile](assets/demo/18-profile.jpg) ![Identity verification](assets/demo/19-kyc.jpg)
 
-The profile holds the identity, licence count, L0/L1 order wallet balances and plan.
-**Identity verification** starts the KYC flow: a tiered check whose result is a
+The profile holds the identity, DID, licence count, plan and shortcuts to the
+wallet, billing and KYC screens. **Identity verification** starts the KYC flow:
+a tiered check whose result is a
 PII-free on-chain attestation (tier, issuer, expiry, hash), with the personal
 data encrypted off-chain. Publishing campaigns, collecting royalties and
 executing payouts require the matching tier.
@@ -668,13 +671,12 @@ ownership, requires typing `DELETE`, then removes local data and signs out.
 
 ## Help and the in-app guide
 
-![Help & support](assets/demo/20-help.jpg) ![In-app demo guide](assets/demo/21-guide.jpg) ![Guide PDF](assets/demo/22-guide-pdf.jpg)
+![Help & support](assets/demo/20-help.jpg) ![In-app user guide](assets/demo/21-guide.jpg)
 
-**Profile → Help** carries the FAQ, the support contact, the PDF download and
-the **IDIF demo guide**: the AQUA-1 walkthrough plus the full-wallet demo, each
-row deep-linking to the screen it describes and ending with the current
-live-status note. The PDF is regenerated from this markdown after a guide
-change.
+**Profile → Help** carries the FAQ, the support contact and the **User guide
+(PDF)** download; **IDIF user guide** opens the in-app walkthroughs (the
+full-wallet file/fees plus funding), each row deep-linking to the screen it
+describes. The PDF is regenerated from this markdown after a guide change.
 
 ## Live status of this demo
 

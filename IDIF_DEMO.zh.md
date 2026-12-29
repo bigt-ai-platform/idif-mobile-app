@@ -100,7 +100,8 @@ IDIF 是**想法、项目、众筹和许可**的链上层。本指南将参考�
 
 ![WeChat Pay via Stripe](assets/demo/28-pledge-wechat.jpg) ![Pledge with BIG](assets/demo/29-pledge-big.jpg)
 
-![Pledge with ETH](assets/demo/30-pledge-eth.jpg)
+当活动设置了以太坊收款地址时（创建向导会从钱包的 EC 密钥生成），支付弹窗会提供 **ETH** 选项，并按欧元承诺金额折算 ETH，在以太坊上验证后记录。
+
 
 ## 第 7 步 — 个人资料、订阅和 KYC
 
