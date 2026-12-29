@@ -15,16 +15,16 @@ describe('profile role workspace access', () => {
     expect(normalizeProfileRole('UI/UX Designer')).toBe('creator');
   });
 
-  it('keeps creator-only features for creator profiles', () => {
+  it('keeps idea publishing creator-only but funding open to creators', () => {
     expect(canPublishIdea('creator')).toBe(true);
     expect(canCreateCampaign('creator')).toBe(true);
   });
 
   it.each(['freelancer', 'investor', 'supporter'])(
-    'closes creator-only features for %s profiles',
+    'keeps idea publishing creator-only but allows campaign funding for %s profiles',
     (role) => {
       expect(canPublishIdea(role)).toBe(false);
-      expect(canCreateCampaign(role)).toBe(false);
+      expect(canCreateCampaign(role)).toBe(true);
     },
   );
 
@@ -50,6 +50,6 @@ describe('profile role workspace access', () => {
     useAuthStore.getState().setRole('freelancer');
     expect(useAuthStore.getState().user?.role).toBe('freelancer');
     expect(canPublishIdea(useAuthStore.getState().user?.role)).toBe(false);
-    expect(canCreateCampaign(useAuthStore.getState().user?.role)).toBe(false);
+    expect(canCreateCampaign(useAuthStore.getState().user?.role)).toBe(true);
   });
 });

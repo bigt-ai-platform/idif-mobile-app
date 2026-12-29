@@ -4,7 +4,7 @@ import { View, Text, ScrollView, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { ChevronLeft } from "lucide-react-native";
-import { Screen, ConfirmSheet, EmptyState, Header } from "@/components/ui";
+import { Screen, ConfirmSheet } from "@/components/ui";
 import { useIdifState } from "@/hooks/useIdifState";
 import { useAuthStore } from "@/store/authStore";
 import { campaignService } from "@/services/campaignService";
@@ -18,14 +18,10 @@ import {
   CreateStep4Milestones,
 } from "@/components/features/funding/CreateWizardGoalsAndMilestones";
 
-import { getEntitlements } from "@/utils/entitlements";
-import { PremiumLock } from "@/components/features/billing";
 import { KycLock } from "@/components/features/identity";
 import { RiskAckSheet } from "@/components/features/legal/RiskAckSheet";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useNow } from "@/hooks/useNow";
-import { useT } from "@/hooks/useT";
-import { canCreateCampaign } from "@/utils/roleAccess";
 
 const STEPS = [
   { id: 1, label: "Basics" },
@@ -39,12 +35,9 @@ type Step = 1 | 2 | 3 | 4;
 export default function CreateCampaignScreen(): React.JSX.Element {
   const router = useRouter();
   const toast = useToast();
-  const { t } = useT();
   const state = useIdifState();
   const activeDid = useAuthStore((s) => s.activeDid);
   const walletLocked = useAuthStore((s) => s.walletLocked);
-  const role = useAuthStore((s) => s.user?.role);
-  const canCreate = canCreateCampaign(role);
   const now = useNow();
 
   const myProjects = useMemo(() => {
@@ -52,7 +45,6 @@ export default function CreateCampaignScreen(): React.JSX.Element {
     return owned.length > 0 ? owned : state.projects;
   }, [state.projects, activeDid]);
 
-  const entitlements = getEntitlements(state.subscriptions, activeDid);
   const kycValid = state.kyc.some(
     (k) =>
       (k.to === activeDid || k.from === activeDid) &&
@@ -177,30 +169,6 @@ export default function CreateCampaignScreen(): React.JSX.Element {
     }
   };
 
-  if (!canCreate) {
-    return (
-      <Screen
-        padded
-        header={
-          <Header
-            title={t("funding.newCampaign", "New campaign")}
-            onBack={handleBack}
-          />
-        }
-      >
-        <EmptyState
-          title={t("roleAccess.creatorOnlyTitle", "Creator workspace only")}
-          description={t(
-            "roleAccess.creatorOnlyDesc",
-            "Campaign creation is part of the Creator workspace. Switch your profile role to Creator to continue.",
-          )}
-          actionLabel={t("profile.editProfile", "Edit profile")}
-          onAction={() => router.replace("/(tabs)/profile/edit" as never)}
-        />
-      </Screen>
-    );
-  }
-
   return (
     <Screen padded={false} className="flex-1 bg-stone-950">
       {/* App bar */}
@@ -266,59 +234,49 @@ export default function CreateCampaignScreen(): React.JSX.Element {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {!entitlements.canCreateCampaign ? (
-          <PremiumLock
-            featureName="Campaign Creation"
-            requiredTier="Freelancer"
+        {step === 1 && (
+          <CreateStep1Basics
+            projects={myProjects}
+            selectedProjectId={activeProjectId}
+            onSelectProject={setProjectId}
+            title={title}
+            onChangeTitle={setTitle}
+            model={model}
+            onSelectModel={setModel}
+            kycValid={kycValid}
           />
-        ) : (
-          <>
-            {step === 1 && (
-              <CreateStep1Basics
-                projects={myProjects}
-                selectedProjectId={activeProjectId}
-                onSelectProject={setProjectId}
-                title={title}
-                onChangeTitle={setTitle}
-                model={model}
-                onSelectModel={setModel}
-                kycValid={kycValid}
-              />
-            )}
-            {step === 2 && (
-              <CreateStep2Goals
-                goal={goal}
-                onChangeGoal={setGoal}
-                days={days}
-                onSelectDays={setDays}
-                address={address}
-                onChangeAddress={setAddress}
-              />
-            )}
-            {step === 3 && (
-              <CreateStep3Story
-                story={story}
-                onChangeStory={setStory}
-                coverUrl={coverUrl}
-                onChangeCoverUrl={setCoverUrl}
-              />
-            )}
-            {step === 4 && (
-              <CreateStep4Milestones
-                milestones={milestones}
-                onAddMilestone={(t, a) =>
-                  setMilestones([...milestones, { title: t, amount: a }])
-                }
-                goal={goal}
-              />
-            )}
-          </>
+        )}
+        {step === 2 && (
+          <CreateStep2Goals
+            goal={goal}
+            onChangeGoal={setGoal}
+            days={days}
+            onSelectDays={setDays}
+            address={address}
+            onChangeAddress={setAddress}
+          />
+        )}
+        {step === 3 && (
+          <CreateStep3Story
+            story={story}
+            onChangeStory={setStory}
+            coverUrl={coverUrl}
+            onChangeCoverUrl={setCoverUrl}
+          />
+        )}
+        {step === 4 && (
+          <CreateStep4Milestones
+            milestones={milestones}
+            onAddMilestone={(t, a) =>
+              setMilestones([...milestones, { title: t, amount: a }])
+            }
+            goal={goal}
+          />
         )}
       </ScrollView>
 
       {/* Pinned footer */}
-      {entitlements.canCreateCampaign && (
-        <View className="absolute bottom-0 left-0 right-0 border-t border-stone-800 bg-stone-950/95 px-4 pt-3 pb-4">
+      <View className="absolute bottom-0 left-0 right-0 border-t border-stone-800 bg-stone-950/95 px-4 pt-3 pb-4">
           <Text
             className={`mb-2 text-xs ${canProceed ? "text-stone-500" : "text-primary/90"}`}
             numberOfLines={2}
@@ -346,8 +304,7 @@ export default function CreateCampaignScreen(): React.JSX.Element {
               {step === 4 ? "Review & Submit" : "Continue"}
             </Text>
           </Pressable>
-        </View>
-      )}
+      </View>
 
       <ConfirmSheet
         ref={sheetRef}

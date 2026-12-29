@@ -35,7 +35,7 @@ import { Screen } from "@/components/ui";
 import { HomeAppBar } from "@/components/features/home";
 import { ProjectHeaderBl } from "@/components/features/projects/ProjectHeaderBl";
 import { useAuthStore } from "@/store/authStore";
-import { canCreateCampaign } from "@/utils/roleAccess";
+import { canPublishIdea } from "@/utils/roleAccess";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -655,7 +655,7 @@ const FILTER_TABS: { key: FilterKey; label: string }[] = [
 export default function ProjectsScreen() {
   const router = useRouter();
   const role = useAuthStore((s) => s.user?.role);
-  const canCreate = canCreateCampaign(role);
+  const canPublish = canPublishIdea(role);
   const {
     projects,
     counts,
@@ -779,7 +779,7 @@ export default function ProjectsScreen() {
                 </View>
               </View>
 
-              {canCreate ? (
+              {canPublish ? (
               <Pressable
                 onPress={() => {
                   // "New Project" must not inherit files or metadata left in
@@ -1086,7 +1086,7 @@ export default function ProjectsScreen() {
                 >
                   {searchQuery.trim()
                     ? `No projects match "${searchQuery}"`
-                    : canCreate
+                    : canPublish
                       ? "Start by publishing your first idea or invention."
                       : "Projects you join will appear here."}
                 </Text>
