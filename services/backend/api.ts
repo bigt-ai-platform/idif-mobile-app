@@ -286,12 +286,17 @@ export interface KycStatusDto {
 export interface ProfileDto {
   did: string;
   displayName?: string;
+  username?: string | null;
   avatarCid?: string;
   kind?: string;
   role?: string;
   skills?: string[];
   experience?: string;
   interests?: string[];
+  email?: string;
+  contact?: string;
+  headline?: string;
+  location?: string;
   updatedAt?: number;
 }
 
@@ -914,6 +919,20 @@ export async function getProfile(did?: string): Promise<ProfileDto | null> {
   const viewer = did ?? (await myDid());
   try {
     return await getJson<ProfileDto>('feed', `/profiles${qs({ did: viewer })}`);
+  } catch {
+    return null;
+  }
+}
+
+/** Current @handle claimed by a DID (on-chain `social.username`). */
+export async function getUsername(did: string): Promise<string | null> {
+  if (!did) return null;
+  try {
+    const body = await getJson<{ username?: string | null }>(
+      'feed',
+      `/username${qs({ did })}`,
+    );
+    return body.username ?? null;
   } catch {
     return null;
   }

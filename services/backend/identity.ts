@@ -24,8 +24,10 @@ export interface IdentityProfile {
   handle: string;
   name: string;
   email?: string;
+  contact?: string;
   role?: string;
   avatarUrl?: string;
+  avatarCid?: string;
   bio?: string;
 }
 
@@ -90,8 +92,10 @@ export async function createIdentity(profile?: Partial<IdentityProfile>): Promis
     handle: profile?.handle?.trim() || 'idif',
     name: profile?.name?.trim() || 'IDIF User',
     email: profile?.email,
+    contact: profile?.contact,
     role: profile?.role,
     avatarUrl: profile?.avatarUrl,
+    avatarCid: profile?.avatarCid,
     bio: profile?.bio,
   };
   await writeSecure(SECURE_KEYS.identitySeed, bytesToHex(seed));
@@ -183,8 +187,10 @@ function parseProfile(json: string | null, did: string): IdentityProfile {
           handle: typeof parsed.handle === 'string' ? parsed.handle : 'idif',
           name: typeof parsed.name === 'string' ? parsed.name : 'IDIF User',
           email: parsed.email,
+          contact: parsed.contact,
           role: parsed.role,
           avatarUrl: parsed.avatarUrl,
+          avatarCid: parsed.avatarCid,
           bio: parsed.bio,
         };
       }

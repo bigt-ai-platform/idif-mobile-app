@@ -88,7 +88,7 @@ export function RegisterStepIdentity({
           <View className="gap-y-1">
             <Input
               label="Username"
-              placeholder="your.handle"
+              placeholder="your_handle"
               value={value}
               onChangeText={onChange}
               onBlur={onBlur}

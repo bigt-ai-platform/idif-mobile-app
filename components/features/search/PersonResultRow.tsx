@@ -24,14 +24,14 @@ export function PersonResultRow({ person, last }: PersonResultRowProps) {
       }`}
     >
       <View className="flex-row items-center flex-1 mr-3">
-        <Avatar name={person.name} size="md" />
+        <Avatar name={person.name} uri={person.avatarUrl} size="md" />
         <View className="ml-3 flex-1">
           <View className="flex-row items-center gap-1.5 flex-wrap">
             <Text className="text-sm font-semibold text-text" numberOfLines={1}>
               {person.name}
             </Text>
             <Text className="text-xs text-muted">{person.handle}</Text>
-            <RoleBadge role={person.role} size="sm" />
+            {person.role ? <RoleBadge role={person.role} size="sm" /> : null}
           </View>
           <Text className="text-xs text-muted mt-0.5" numberOfLines={1}>
             {person.skills.join(" · ")}

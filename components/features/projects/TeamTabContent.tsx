@@ -20,6 +20,13 @@ import { isBackendLive } from "@/services/backend/config";
 import { chainTransactionStatus } from "@/services/backend/api";
 import { SuggestedPeopleSection } from "@/components/features/matching/SuggestedPeopleSection";
 import { AI_ASSIST_ENABLED } from "@/constants/config";
+import { useMemberProfiles } from "@/hooks/useMemberProfiles";
+import {
+  isLeadTeamRole,
+  normalizeTeamRole,
+  profileDisplayName,
+  profileHandle,
+} from "@/utils/memberProfile";
 
 interface TeamTabContentProps {
   projectId?: string;
@@ -65,47 +72,75 @@ export function TeamTabContent({
 
   // Consolidated member roster
   const membersList: MemberItem[] = useMemo(() => {
-    if (ledgerMembers.length === 0) {
+    const ownerDid = project?.ownerDid;
+    if (!ownerDid && ledgerMembers.length === 0) {
       return [];
     }
 
-    return ledgerMembers.map((m, idx) => {
+    const byDid = new Map<string, MemberItem>();
+    if (ownerDid) {
+      byDid.set(ownerDid, {
+        did: ownerDid,
+        name: "",
+        handle: "",
+        role: "Owner",
+        hours: 0,
+        joinedDate: "Project owner",
+      });
+    }
+
+    for (const m of ledgerMembers) {
       const memberLogs = worklogs.filter((w) => w.from === m.did);
       const hours = memberLogs.reduce(
         (acc, curr) => acc + (curr.payload.hours || 0),
         0,
       );
 
-      const name = `Member ${m.did.slice(-4)}`;
-      const handle = `@${m.did.slice(-4)}`;
-      const role = m.role || (idx === 0 ? "Owner" : "Contributor");
-      const joinedDate = "Active member";
-
-      return {
+      const previous = byDid.get(m.did);
+      const role =
+        m.did === ownerDid || previous?.role === "Owner"
+          ? "Owner"
+          : normalizeTeamRole(m.role);
+      byDid.set(m.did, {
         did: m.did,
-        name,
-        handle,
+        name: "",
+        handle: "",
         role,
         hours,
-        joinedDate,
-      };
-    });
-  }, [ledgerMembers, worklogs]);
+        joinedDate: previous?.joinedDate ?? "Active member",
+      });
+    }
+
+    return Array.from(byDid.values());
+  }, [ledgerMembers, worklogs, project?.ownerDid]);
+
+  const profileByDid = useMemberProfiles(membersList.map((m) => m.did));
 
   // Filtered roster
   const filteredMembers = useMemo(() => {
     if (filter === "leads") {
-      return membersList.filter(
-        (m) => m.role === "Owner" || m.role === "Maintainer",
-      );
+      return membersList.filter((m) => isLeadTeamRole(m.role));
     }
     if (filter === "contributors") {
-      return membersList.filter(
-        (m) => m.role !== "Owner" && m.role !== "Maintainer",
-      );
+      return membersList.filter((m) => !isLeadTeamRole(m.role));
     }
     return membersList;
   }, [membersList, filter]);
+
+  const memberViews = useMemo(
+    () =>
+      filteredMembers.map((member) => {
+        const profile = profileByDid[member.did];
+        return {
+          ...member,
+          name: profileDisplayName(profile, member.did),
+          handle: profileHandle(profile) ?? "",
+          avatarUrl: profile?.avatarUrl,
+          isSelf: member.did === activeDid,
+        };
+      }),
+    [filteredMembers, profileByDid, activeDid],
+  );
 
   const totalHours = useMemo(
     () => membersList.reduce((acc, curr) => acc + curr.hours, 0),
@@ -115,7 +150,7 @@ export function TeamTabContent({
   const isLead = useMemo(() => {
     if (project?.ownerDid === activeDid) return true;
     const me = membersList.find((m) => m.did === activeDid);
-    return me?.role === "Owner" || me?.role === "Maintainer";
+    return Boolean(me && isLeadTeamRole(me.role));
   }, [membersList, activeDid, project?.ownerDid]);
 
   const applications = state.applications.filter(
@@ -233,7 +268,7 @@ export function TeamTabContent({
               flexShrink: 1,
             }}
           >
-            {membersList.length} active collaborator
+            {membersList.length} team member
             {membersList.length === 1 ? "" : "s"} on this project
           </Text>
 
@@ -790,10 +825,12 @@ export function TeamTabContent({
 
         {/* Member Cards */}
         <View style={{ gap: 10 }}>
-          {filteredMembers.map((member) => (
+          {memberViews.map((member) => (
             <Pressable
               key={member.did}
-              onPress={() => router.push("/people")}
+              onPress={() =>
+                router.push(`/people/${encodeURIComponent(member.did)}` as never)
+              }
               style={{
                 backgroundColor: "#241F18",
                 borderRadius: 16,
@@ -814,7 +851,11 @@ export function TeamTabContent({
                   marginRight: 8,
                 }}
               >
-                <Avatar name={member.name} size="md" />
+                <Avatar
+                  name={member.name}
+                  uri={member.avatarUrl}
+                  size="md"
+                />
                 <View style={{ gap: 3, flex: 1 }}>
                   <View
                     style={{
@@ -842,7 +883,9 @@ export function TeamTabContent({
                       color: "#9D8F7A",
                     }}
                   >
-                    {member.handle} • {member.joinedDate}
+                    {member.handle
+                      ? `${member.handle} • ${member.joinedDate}`
+                      : member.joinedDate}
                   </Text>
                 </View>
               </View>

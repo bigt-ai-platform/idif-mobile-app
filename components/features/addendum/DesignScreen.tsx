@@ -19,6 +19,7 @@ import * as Clipboard from "expo-clipboard";
 import { useRouter, useLocalSearchParams, usePathname } from "expo-router";
 
 import {
+  Avatar,
   StatusBadge,
   Button,
   ChainStatusBadge,
@@ -33,6 +34,12 @@ import { useAuthStore } from "@/store/authStore";
 import { useIdifState } from "@/hooks/useIdifState";
 import { useToast } from "@/hooks";
 import { PERSON_DIRECTORY } from "@/utils/search";
+import { useMemberProfiles } from "@/hooks/useMemberProfiles";
+import {
+  profileDisplayName,
+  profileHandle,
+  summarizeTeamRoles,
+} from "@/utils/memberProfile";
 
 // Core theme palette matching tailwind.config.js
 const colors = {
@@ -614,40 +621,61 @@ export function PeopleScreen() {
   const router = useRouter();
   const state = useIdifState();
 
+  // Collect every role a person holds instead of letting a later project
+  // ownership entry overwrite the role they were invited with.
+  const rolesByDid = new Map<string, Set<string>>();
+  if (isBackendLive) {
+    const addRole = (did: string, role: string) => {
+      if (!did || !role) return;
+      const roles = rolesByDid.get(did) ?? new Set<string>();
+      roles.add(role);
+      rolesByDid.set(did, roles);
+    };
+    for (const member of state.members) addRole(member.did, member.role);
+    for (const project of state.projects) addRole(project.ownerDid, "Owner");
+  }
+
+  const directoryDids = isBackendLive
+    ? Array.from(rolesByDid.keys())
+    : PERSON_DIRECTORY.map((person) => person.did);
+  const profiles = useMemberProfiles(directoryDids);
+
   const directory = isBackendLive
-    ? Array.from(
-        new Map(
-          [
-            ...state.members.map((member) => ({
-              did: member.did,
-              role: member.role,
-            })),
-            ...state.projects.map((project) => ({
-              did: project.ownerDid,
-              role: "Owner",
-            })),
-          ]
-            .filter((entry) => entry.did)
-            .map((entry) => [entry.did, entry]),
-        ).values(),
-      ).map((person) => ({
-        name: `IDIF member ${person.did.slice(-6)}`,
-        role: person.role,
-        did: person.did,
-        specialty: "",
-        verified: false,
-      }))
-    : PERSON_DIRECTORY.map((person) => ({
-        name: person.name,
-        role: person.role,
-        did: person.did,
-        specialty: person.skills.join(", "),
-        verified: true,
-      }));
+    ? Array.from(rolesByDid.entries()).map(([did, roles]) => {
+        const profile = profiles[did];
+        return {
+          name: profileDisplayName(profile, did),
+          handle: profileHandle(profile) ?? "",
+          role: summarizeTeamRoles(roles) || "Contributor",
+          did,
+          specialty: (profile?.skills ?? []).join(", "),
+          avatarUrl: profile?.avatarUrl,
+          verified: false,
+        };
+      })
+    : PERSON_DIRECTORY.map((person) => {
+        const profile = profiles[person.did];
+        return {
+          name: profileDisplayName(profile, person.did),
+          handle:
+            profileHandle(profile) ??
+            `@${person.handle.replace(/^@/, "")}`,
+          role: person.role,
+          did: person.did,
+          specialty: (profile?.skills?.length
+            ? profile.skills
+            : person.skills
+          ).join(", "),
+          avatarUrl: profile?.avatarUrl,
+          verified: true,
+        };
+      });
 
   const filtered = directory.filter(
     (p) =>
       p.name.toLowerCase().includes(filter.toLowerCase()) ||
+      p.handle.toLowerCase().includes(filter.toLowerCase()) ||
+      p.role.toLowerCase().includes(filter.toLowerCase()) ||
       p.specialty.toLowerCase().includes(filter.toLowerCase()),
   );
 
@@ -726,7 +754,17 @@ export function PeopleScreen() {
                 justifyContent: "space-between",
               }}
             >
-              <View style={{ flex: 1, paddingRight: 12 }}>
+              <View
+                style={{
+                  flex: 1,
+                  paddingRight: 12,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                }}
+              >
+                <Avatar name={person.name} uri={person.avatarUrl} size="md" />
+                <View style={{ flex: 1 }}>
                 <View
                   style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
                 >
@@ -744,6 +782,18 @@ export function PeopleScreen() {
                     label={person.verified ? "Verified" : "On ledger"}
                   />
                 </View>
+                {person.handle ? (
+                  <Text
+                    style={{
+                      fontFamily: "Inter_500Medium",
+                      fontSize: 12,
+                      color: colors.muted,
+                      marginTop: 2,
+                    }}
+                  >
+                    {person.handle}
+                  </Text>
+                ) : null}
                 <Text
                   style={{
                     fontFamily: "Inter_400Regular",
@@ -766,6 +816,7 @@ export function PeopleScreen() {
                 >
                   {person.did}
                 </Text>
+                </View>
               </View>
 
               <TouchableOpacity

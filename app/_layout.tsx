@@ -30,6 +30,7 @@ import {
   syncBackendState,
   syncBackendStateIfStale,
 } from '@/services/backend/sync';
+import { ensurePublicProfilePublished } from '@/services/backend/profile';
 import { useNotificationsStore } from '@/store/notificationsStore';
 import { syncUserStateFromServer } from '@/services/backend/userStateSync';
 import { useAutoUpdatePrompt } from '@/hooks/useAppUpdate';
@@ -144,11 +145,13 @@ export default function RootLayout() {
   // Live mode: hydrate the projection cache from the backend on cold start.
   useEffect(() => {
     if (!isBackendLive || !isAuthenticated || !hasHydrated) return;
-    void Promise.all([syncBackendState(), syncUserStateFromServer()]).catch(
-      (error) => {
-        console.warn('cold-start sync failed', error);
-      },
-    );
+    void Promise.all([
+      syncBackendState(),
+      syncUserStateFromServer(),
+      ensurePublicProfilePublished().catch(() => undefined),
+    ]).catch((error) => {
+      console.warn('cold-start sync failed', error);
+    });
   }, [isAuthenticated, hasHydrated]);
 
   // Refresh projections and server notifications when the user moves between

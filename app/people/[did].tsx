@@ -1,5 +1,5 @@
 import { T } from '@/components/ui/T';
-import React, { useEffect, useMemo, useState } from 'react';
+import React from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -10,13 +10,15 @@ import { Button } from '@/components/ui/Button';
 import { Chip } from '@/components/ui/Chip';
 import { FollowButton } from '@/components/features/feed/FollowButton';
 import { useIdifState } from '@/hooks/useIdifState';
+import { useMemberProfiles } from '@/hooks/useMemberProfiles';
 import { useAuthStore } from '@/store/authStore';
 import { useBlockedStore } from '@/store/blockedStore';
-import { getProfile, type ProfileDto } from '@/services/backend/api';
 import { isBackendLive } from '@/services/backend/config';
-import { blobUrl } from '@/services/backend/records';
-import { PERSON_DIRECTORY } from '@/utils/search';
 import { useToast } from '@/hooks';
+import {
+  profileDisplayName,
+  profileHandle,
+} from '@/utils/memberProfile';
 
 /**
  * Public person profile. Live mode reads `social.profile`; the bundled
@@ -33,44 +35,18 @@ export default function PersonProfileScreen(): React.JSX.Element {
   const unblock = useBlockedStore((s) => s.unblock);
   const toast = useToast();
 
-  const directoryEntry = useMemo(
-    () =>
-      isBackendLive
-        ? undefined
-        : PERSON_DIRECTORY.find((person) => person.did === targetDid),
-    [targetDid],
-  );
-  const [profile, setProfile] = useState<ProfileDto | null>(null);
-  const [loading, setLoading] = useState(Boolean(targetDid) && isBackendLive);
-
-  useEffect(() => {
-    if (!targetDid || !isBackendLive) return;
-    let cancelled = false;
-    getProfile(targetDid)
-      .then((result) => {
-        if (!cancelled) setProfile(result);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [targetDid]);
-
-  const displayName =
-    profile?.displayName ||
-    directoryEntry?.name ||
-    `IDIF member ${targetDid.slice(-6)}`;
-  const handle = directoryEntry?.handle
-    ? `@${directoryEntry.handle.replace(/^@/, '')}`
-    : undefined;
-  const role = profile?.role || directoryEntry?.role;
-  const skills = profile?.skills ?? directoryEntry?.skills ?? [];
-  const avatarUrl =
-    profile?.avatarCid && targetDid
-      ? blobUrl(targetDid, profile.avatarCid)
-      : undefined;
+  const profiles = useMemberProfiles(targetDid ? [targetDid] : []);
+  const profile = profiles[targetDid];
+  const loading = Boolean(targetDid) && isBackendLive && !profile?.loaded;
+  const displayName = profileDisplayName(profile, targetDid);
+  const handle = profileHandle(profile);
+  const role = profile?.role;
+  const skills = profile?.skills ?? [];
+  const avatarUrl = profile?.avatarUrl;
+  const about = profile?.experience || profile?.bio;
+  const email = profile?.email;
+  const contact = profile?.contact;
+  const isSelf = Boolean(targetDid) && targetDid === activeDid;
 
   const ips = state.ipAssets.filter(
     (asset) => asset.ownerDid === targetDid || asset.authors?.includes(targetDid),
@@ -128,6 +104,14 @@ export default function PersonProfileScreen(): React.JSX.Element {
           ) : null}
           <View className="mt-3 flex-row items-center gap-2">
             <FollowButton targetDid={targetDid} />
+            {isSelf ? (
+              <Button
+                label="Edit profile"
+                variant="outline"
+                size="sm"
+                onPress={() => router.push('/(tabs)/profile/edit' as never)}
+              />
+            ) : null}
             {targetDid !== activeDid ? (
               <Button
                 label={isBlocked ? 'Unblock' : 'Block'}
@@ -152,6 +136,18 @@ export default function PersonProfileScreen(): React.JSX.Element {
           </View>
         ) : null}
 
+        {email || contact ? (
+          <View className="mt-5">
+            <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted"><T k="auto.4f6829ce8a">{"Contact"}</T></Text>
+            {email ? (
+              <Text className="text-sm leading-5 text-text">{email}</Text>
+            ) : null}
+            {contact ? (
+              <Text className="mt-1 text-sm leading-5 text-text">{contact}</Text>
+            ) : null}
+          </View>
+        ) : null}
+
         {skills.length > 0 ? (
           <View className="mt-5">
             <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted"><T k="auto.e09212c7d3">{"Skills"}</T></Text>
@@ -163,10 +159,10 @@ export default function PersonProfileScreen(): React.JSX.Element {
           </View>
         ) : null}
 
-        {profile?.experience ? (
+        {about ? (
           <View className="mt-5">
             <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted"><T k="auto.5b5aafe6b9">{"Experience"}</T></Text>
-            <Text className="text-sm leading-5 text-text">{profile.experience}</Text>
+            <Text className="text-sm leading-5 text-text">{about}</Text>
           </View>
         ) : null}
 

@@ -11,8 +11,11 @@ export const registerProfileSchema = z.object({
   username: z
     .string()
     .min(3, 'Username must be at least 3 characters')
-    .max(24, 'Username is too long')
-    .regex(/^[a-z0-9._-]+$/, 'Use lowercase letters, numbers, dots or dashes'),
+    .max(32, 'Username is too long')
+    .regex(
+      /^[a-z][a-z0-9_]{2,31}$/,
+      'Start with a letter; use lowercase letters, numbers or underscores',
+    ),
 });
 
 export type RegisterProfileData = z.infer<typeof registerProfileSchema>;

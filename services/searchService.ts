@@ -4,6 +4,8 @@ import { buildState } from '@/domain/projectors';
 import { useAuthStore } from '@/store/authStore';
 import { isBackendLive } from './backend/config';
 import { searchUsers } from './backend/api';
+import { blobUrl } from './backend/records';
+import { summarizeTeamRoles } from '@/utils/memberProfile';
 
 export const searchService = {
   async query(queryString: string): Promise<SearchResults> {
@@ -25,6 +27,17 @@ export const searchService = {
 
     try {
       const users = await searchUsers(queryString, activeDid, 20);
+      const rolesByDid = new Map<string, string[]>();
+      const addRole = (did: string, role: string) => {
+        if (!did || !role) return;
+        const list = rolesByDid.get(did) ?? [];
+        list.push(role);
+        rolesByDid.set(did, list);
+      };
+      for (const member of state.members) addRole(member.did, member.role);
+      for (const project of state.projects) {
+        addRole(project.ownerDid, 'Owner');
+      }
       const people: PersonSearchResult[] = users.map((user) => ({
         did: user.did,
         name:
@@ -33,8 +46,11 @@ export const searchService = {
         handle: user.username
           ? `@${user.username.replace(/^@/, '')}`
           : `@${user.did.slice(-8)}`,
-        role: 'creator',
+        role: summarizeTeamRoles(rolesByDid.get(user.did) ?? []),
         skills: [],
+        avatarUrl: user.avatarCid
+          ? blobUrl(user.did, user.avatarCid)
+          : undefined,
       }));
       const seen = new Set(local.people.map((person) => person.did));
       for (const person of people) {

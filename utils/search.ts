@@ -26,8 +26,9 @@ export interface PersonSearchResult {
   did: string;
   name: string;
   handle: string;
-  role: 'creator' | 'freelancer' | 'investor' | 'supporter';
+  role: string;
   skills: string[];
+  avatarUrl?: string;
 }
 
 export interface CampaignSearchResult {

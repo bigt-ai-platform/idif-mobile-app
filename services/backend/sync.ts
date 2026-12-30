@@ -178,7 +178,13 @@ function projectRecords(project: ProjectDto, detail?: ProjectDetailDto): SignedR
     const status =
       typeof inv.status === 'string' && inv.status ? inv.status : 'pending';
     if (status === 'accepted') acceptedInvitees.add(inviteeDid);
-    const role = String(inv.role ?? 'contributor').toLowerCase();
+    // The backend's project.roles map is authoritative for accepted members;
+    // prefer it so an old acceptance record can never mislabel the member.
+    const authoritativeRole =
+      status === 'accepted' ? project.roles?.[inviteeDid] : undefined;
+    const role = String(
+      authoritativeRole ?? inv.role ?? 'contributor',
+    ).toLowerCase();
     const normalizedRole =
       role === 'owner'
         ? 'Owner'

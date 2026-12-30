@@ -10,6 +10,10 @@ export interface User {
   username: string; // Public handle
   email: string;
   avatarUrl: string;
+  /** Content-addressed avatar blob on the live backend. */
+  avatarCid?: string;
+  /** Public contact details (website, chat handle, etc.). */
+  contact?: string;
   bio: string;
   role: string;
   tier: UserTier;

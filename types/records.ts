@@ -76,6 +76,9 @@ export interface PayloadMap {
     handle?: string;
     displayName: string;
     avatarUrl?: string;
+    avatarCid?: string;
+    email?: string;
+    contact?: string;
     role: string;
     skills?: string[];
     experience?: string;

@@ -25,6 +25,8 @@ import {
 } from './backend/identity';
 import { login } from './backend/http';
 import { syncBackendState } from './backend/sync';
+import { ensurePublicProfilePublished } from './backend/profile';
+import { blobUrl } from './backend/records';
 import { authenticateDevice } from './deviceAuth';
 
 const SESSION_KEY = 'idif_session_token';
@@ -72,12 +74,17 @@ function sessionFor(userId: string, token: string): AuthSession {
 async function userFromIdentity(): Promise<User> {
   const identity = await ensureIdentity();
   const profile = identity.profile;
+  const avatarUrl =
+    profile.avatarUrl ||
+    (profile.avatarCid ? blobUrl(identity.did, profile.avatarCid) : '');
   return {
     id: identity.did,
     name: profile.name,
     username: profile.handle,
     email: profile.email ?? '',
-    avatarUrl: profile.avatarUrl ?? '',
+    avatarUrl,
+    avatarCid: profile.avatarCid,
+    contact: profile.contact,
     bio: profile.bio ?? '',
     role: profile.role ?? 'creator',
     tier: 'FREE',
@@ -93,6 +100,10 @@ async function liveSession(profilePatch?: Partial<IdentityProfile>): Promise<{ u
   await ensureIdentity(profilePatch);
   const token = await login();
   const user = await userFromIdentity();
+  // Make the registered name/handle visible to teammates in live builds.
+  await ensurePublicProfilePublished().catch((error) =>
+    console.warn('profile publish failed', error),
+  );
   // Populate the projection cache before the first screen paints.
   await syncBackendState(user.id).catch((error) => console.warn('backend sync failed', error));
   return { user, session: sessionFor(user.id, token) };
@@ -108,6 +119,8 @@ export const authService = {
       // Starting a session for an existing key requires the device credential.
       if (await getIdentity()) {
         await requireDeviceAuth('Authenticate to sign in with your wallet key');
+        // Do not overwrite the profile name with the typed identifier.
+        return liveSession();
       }
       return liveSession({
         handle: username.trim().toLowerCase() || 'idif',
